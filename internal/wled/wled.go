@@ -30,6 +30,9 @@ const Port = "80"
 // Timeout bounds one request to a controller.
 const Timeout = 3 * time.Second
 
+// dimLevel is the brightness of the active slot in the low half of a pulse.
+const dimLevel = 64
+
 // maxAnswer bounds how much of a controller's answer is read.
 const maxAnswer = 64 << 10
 
@@ -43,6 +46,16 @@ type Color [4]uint8
 // ints answers the colour as numbers. A []uint8 would be written as base64.
 func (c Color) ints() []int { return []int{int(c[0]), int(c[1]), int(c[2]), int(c[3])} }
 
+// Scaled answers the colour at level/255 of its brightness, for pulsing.
+func (c Color) Scaled(level uint8) Color {
+	var out Color
+	for i, v := range c {
+		out[i] = uint8(uint16(v) * uint16(level) / 255)
+	}
+
+	return out
+}
+
 // Off is a dark LED.
 var Off = Color{}
 
@@ -53,6 +66,9 @@ type Scene struct {
 	Active int
 	// ActiveColor paints the active slot.
 	ActiveColor Color
+	// Dim paints the active slot at a quarter of its colour: the low half of
+	// a pulse while the MMU changes filament.
+	Dim bool
 	// Idle paints every other slot.
 	Idle Color
 	// Gap paints the LEDs between slots.
@@ -68,6 +84,9 @@ func (s Scene) Ranges() []any {
 		c := s.Idle
 		if n+1 == s.Active {
 			c = s.ActiveColor
+			if s.Dim {
+				c = c.Scaled(dimLevel)
+			}
 		}
 
 		out = append(out, r.Start, r.Stop, c.ints())

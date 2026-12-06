@@ -72,3 +72,6 @@ target/
 # Release-Ordner und Archive (make release)
 release/
 *.tar.gz
+# Browser part: dependencies and build output
+ui/node_modules/
+ui/dist/

@@ -115,7 +115,7 @@ curl -s -X POST http://wled-spools.local/json/state -H 'Content-Type: applicatio
   -d '{"on":true,"bri":80,"seg":{"id":0,"i":[0,60,[0,0,0,0],0,1,[0,255,0,0],4,5,[0,0,0,255],9,10,[0,0,0,255],14,15,[0,0,0,255],19,20,[0,0,0,255],24,25,[0,0,0,255],29,30,[0,0,0,255],34,35,[0,0,0,255],39,40,[0,0,0,255],44,45,[0,0,0,255],49,50,[0,0,0,255],54,55,[0,0,0,255],59,60,[255,0,0,0]]}}'
 ```
 
-Keine rote LED am Ende → der Streifen ist kürzer als eingestellt; die gezählte Anzahl in WLED und in der Erweiterung eintragen. Merken, an welchem Ende Slot 1 liegt (Eingangsende): Liegt Slot 1 der MMU am anderen Ende, `printer_<n>_reverse` auf `true` setzen.
+Keine rote LED am Ende → der Streifen ist kürzer als eingestellt; die gezählte Anzahl in WLED und in der Erweiterung eintragen. Merken, an welchem Ende Slot 1 liegt (Eingangsende): Liegt Slot 1 der MMU am anderen Ende, auf der Einstellungsseite für diesen Drucker **Slot 1 am fernen Ende** ankreuzen.
 
 ## 7. Montage
 

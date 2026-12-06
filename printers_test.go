@@ -129,6 +129,10 @@ func TestFollowerSlotChange(t *testing.T) {
 	var seen []int
 
 	show := func(_ context.Context, d deviceapi.Device, s spools) {
+		if !s.Fitted {
+			t.Errorf("the MMU of %s was not seen", d.ID)
+		}
+
 		if d.ID == "p1" {
 			seen = append(seen, s.Active)
 		}
@@ -174,18 +178,19 @@ func TestFollowerSlotChange(t *testing.T) {
 	}
 }
 
-func TestIsToolPath(t *testing.T) {
+func TestIsWatchedPath(t *testing.T) {
 	for path, want := range map[string]bool{
 		connectorapi.ToolPath("0.1", connectorapi.ToolActive):    true,
 		connectorapi.ToolPath("0.1", connectorapi.MaterialColor): true,
 		connectorapi.ToolPath("0", connectorapi.NozzleTemp):      false,
 		connectorapi.ToolPath("0", connectorapi.PrintFanRPM):     false,
 		connectorapi.GCodeToolMapPath(2):                         true,
-		"/state":                                                 false,
+		"/state":                                                 true,
+		"/chamber/led_intensity":                                 true,
 		"/temperature/bed":                                       false,
 	} {
-		if got := isToolPath(path); got != want {
-			t.Errorf("isToolPath(%q) = %v, want %v", path, got, want)
+		if got := isWatchedPath(path); got != want {
+			t.Errorf("isWatchedPath(%q) = %v, want %v", path, got, want)
 		}
 	}
 }
@@ -199,5 +204,47 @@ func TestDeviceOfSubject(t *testing.T) {
 		if _, ok := deviceOfSubject(bad); ok {
 			t.Errorf("%q read as a device", bad)
 		}
+	}
+}
+
+func TestReadSpoolsBusy(t *testing.T) {
+	state := mmuState(2)
+	state[connectorapi.ToolPath("0", connectorapi.FeederMMUCommandInProgress)] = json.RawMessage(`"T"`)
+
+	got := readSpools(connectorapi.ReadTools(state))
+	if !got.Busy || got.Active != 2 || !got.Fitted || got.Slots != 5 || got.Target != 0 {
+		t.Fatalf("read %+v, want slot 2, busy, five slots, no target", got)
+	}
+}
+
+func TestSnapshot(t *testing.T) {
+	store := &fakeDevices{devices: map[string]deviceapi.Device{
+		"p2": {ID: "p2", Name: "B", State: mmuState(1)},
+		"p1": {ID: "p1", Name: "A", State: mmuState(3)},
+	}}
+	f := newFollower(store, nil, func(context.Context, deviceapi.Device, spools) {}, quiet())
+
+	if err := f.reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	got := f.snapshot()
+	if len(got) != 2 || got[0].ID != "p1" || got[0].Spools.Active != 3 || got[1].ID != "p2" {
+		t.Fatalf("snapshot %+v", got)
+	}
+}
+
+func TestReadPrinterStateAndChamber(t *testing.T) {
+	state := mmuState(1)
+	state["/state"] = json.RawMessage(`"FINISHED"`)
+	state["/chamber/led_intensity"] = json.RawMessage(`30`)
+
+	got := readPrinter(state)
+	if got.State != "FINISHED" || got.Chamber != 30 || got.Active != 1 {
+		t.Fatalf("read %+v", got)
+	}
+
+	if readPrinter(mmuState(1)).Chamber != -1 {
+		t.Fatal("an unreported chamber light reads as known")
 	}
 }

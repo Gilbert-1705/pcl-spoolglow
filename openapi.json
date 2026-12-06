@@ -1,0 +1,56 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "spoolglow",
+    "version": "0.2.0",
+    "description": "The routes of the MMU Spool Lights module. Every path is relative to the mount the host assigns. The host takes view_resource on the module's instance before a GET and operate_resource before any other method. A person sees, assigns and tests only printers they may observe."
+  },
+  "paths": {
+    "/setup": {
+      "get": {
+        "operationId": "read-setup",
+        "summary": "The controllers set up and the strips of the printers",
+        "description": "The numbers of the controllers set in the extension's settings (not their addresses), the number of MMU slots, and the strip of every printer the person may observe.",
+        "responses": {
+          "200": {"description": "The setup.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}}
+        }
+      }
+    },
+    "/printers": {
+      "get": {
+        "operationId": "list-printers",
+        "summary": "The printers the person may observe, with their MMU state",
+        "description": "Every printer the person may observe: name, model, whether it has an MMU, the loaded slot, whether the MMU is busy, and the state of its strip if it has one.",
+        "responses": {
+          "200": {"description": "The printers.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}}}
+        }
+      },
+      "put": {
+        "operationId": "write-printers",
+        "summary": "Replace the strips of the printers the person may observe",
+        "description": "Takes {\"printers\": [...]} with device_id, controller, leds, first, gap and reverse for each printer. Strips of printers the person may not observe stay as they are. Answers the new setup, 403 for a printer the person may not observe, 422 for a strip that cannot be used.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}},
+        "responses": {
+          "200": {"description": "The new setup.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}},
+          "400": {"description": "Not valid JSON for this route."},
+          "403": {"description": "A printer the person may not observe."},
+          "422": {"description": "The strips cannot be used."}
+        }
+      }
+    },
+    "/test": {
+      "post": {
+        "operationId": "test-slot",
+        "summary": "Light one slot of a printer's strip for five seconds",
+        "description": "Takes {\"device_id\": \"...\", \"slot\": 1}. Lights the slot in the active colour so the layout can be checked at the printer.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}},
+        "responses": {
+          "204": {"description": "The slot is lit."},
+          "403": {"description": "A printer the person may not observe."},
+          "404": {"description": "The printer has no strip."},
+          "502": {"description": "The controller did not take the colours."}
+        }
+      }
+    }
+  }
+}

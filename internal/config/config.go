@@ -1,6 +1,11 @@
-// Package config reads and checks the module's settings as module.yaml
+// Package config reads and checks the module's options as module.yaml
 // declares them. The host fills in every default and sends the result on
 // plugin.configure.
+//
+// The options hold what an operator sets once at install: the addresses of
+// the LED controllers and how the strips look. Which printer uses which
+// controller, and how its strip is cut into slots, is kept by the module
+// itself (internal/store) and edited on its settings page.
 package config
 
 import (
@@ -10,19 +15,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gilbert-1705/pcl-spoolglow/internal/layout"
 	"github.com/gilbert-1705/pcl-spoolglow/internal/wled"
 )
 
-// Printers is how many printers the settings can name. Each needs its own
-// option for the controller address, because module.yaml declares every
-// address the module connects to as one egress entry.
-const Printers = 4
+// Controllers is how many controller addresses the options hold. Each needs
+// its own option, because module.yaml declares every address the module
+// connects to as one egress entry, and an egress entry names one option with
+// one address.
+const Controllers = 8
 
-// Slots is the number of spools of an MMU3.
-const Slots = 5
-
-// ErrSettings is wrapped by every error about settings that cannot be used.
+// ErrSettings is wrapped by every error about options that cannot be used.
 var ErrSettings = errors.New("the spool light settings are not usable")
 
 // White says how a slot is lit white.
@@ -33,88 +35,78 @@ const (
 	WhiteMixed = "mixed"
 )
 
-// Settings is the configuration as the host sends it. The printer_<n>
-// fields are flattened here; Check turns them into Bindings.
+// Settings is the options as the host sends them.
 type Settings struct {
-	Printer1        string `json:"printer_1"`
-	Printer1WLED    string `json:"printer_1_wled"`
-	Printer1LEDs    int    `json:"printer_1_leds"`
-	Printer1First   int    `json:"printer_1_first"`
-	Printer1Gap     int    `json:"printer_1_gap"`
-	Printer1Reverse bool   `json:"printer_1_reverse"`
+	Controller1 string `json:"controller_1"`
+	Controller2 string `json:"controller_2"`
+	Controller3 string `json:"controller_3"`
+	Controller4 string `json:"controller_4"`
+	Controller5 string `json:"controller_5"`
+	Controller6 string `json:"controller_6"`
+	Controller7 string `json:"controller_7"`
+	Controller8 string `json:"controller_8"`
 
-	Printer2        string `json:"printer_2"`
-	Printer2WLED    string `json:"printer_2_wled"`
-	Printer2LEDs    int    `json:"printer_2_leds"`
-	Printer2First   int    `json:"printer_2_first"`
-	Printer2Gap     int    `json:"printer_2_gap"`
-	Printer2Reverse bool   `json:"printer_2_reverse"`
-
-	Printer3        string `json:"printer_3"`
-	Printer3WLED    string `json:"printer_3_wled"`
-	Printer3LEDs    int    `json:"printer_3_leds"`
-	Printer3First   int    `json:"printer_3_first"`
-	Printer3Gap     int    `json:"printer_3_gap"`
-	Printer3Reverse bool   `json:"printer_3_reverse"`
-
-	Printer4        string `json:"printer_4"`
-	Printer4WLED    string `json:"printer_4_wled"`
-	Printer4LEDs    int    `json:"printer_4_leds"`
-	Printer4First   int    `json:"printer_4_first"`
-	Printer4Gap     int    `json:"printer_4_gap"`
-	Printer4Reverse bool   `json:"printer_4_reverse"`
-
-	Brightness    int    `json:"brightness"`
-	IdleWhite     int    `json:"idle_white"`
-	White         string `json:"white"`
-	ActiveColor   string `json:"active_color"`
-	FilamentColor bool   `json:"filament_color"`
-	Refresh       string `json:"refresh"`
+	Brightness     int    `json:"brightness"`
+	IdleColor      string `json:"idle_color"`
+	IdleBrightness int    `json:"idle_brightness"`
+	White          string `json:"white"`
+	FollowChamber  bool   `json:"follow_chamber"`
+	ActiveColor    string `json:"active_color"`
+	FilamentColor  bool   `json:"filament_color"`
+	FinishedColor  string `json:"finished_color"`
+	Refresh        string `json:"refresh"`
 }
 
-// Binding ties one printer to the LEDs that show its spools.
-type Binding struct {
-	// Printer is the name or ID of the printer, as the operator wrote it.
-	Printer string
-	// Endpoint is the state API of the controller, from wled.Endpoint.
-	Endpoint string
-	Strip    layout.Strip
-	Plan     layout.Plan
-}
+// IdleWhite is the idle_color that lights idle slots white, in the way the
+// option white says.
+const IdleWhite = "white"
+
+// FinishedOff is the finished_color that shows nothing special after a
+// print.
+const FinishedOff = "off"
 
 // Look is how every strip is painted.
 type Look struct {
-	Brightness    int
-	Idle          wled.Color
-	Gap           wled.Color
+	Brightness int
+	// Idle paints the slots not in use, at full idle brightness.
+	Idle wled.Color
+	Gap  wled.Color
+	// FollowChamber scales Idle by the printer's chamber light.
+	FollowChamber bool
 	Active        wled.Color
 	FilamentColor bool
-	Refresh       time.Duration
+	// Finished paints the whole strip after a print, when FinishedOn.
+	Finished   wled.Color
+	FinishedOn bool
+	Refresh    time.Duration
 }
 
-// Checked is the settings after Check.
+// Checked is the options after Check.
 type Checked struct {
-	Bindings []Binding
-	Look     Look
+	// Endpoints holds the state API of controller n at index n-1, and an
+	// empty string for a controller the operator left empty.
+	Endpoints [Controllers]string
+	Look      Look
 }
 
-type raw struct {
-	printer, address string
-	leds, first, gap int
-	reverse          bool
+// Endpoint answers the state API of controller n (1 to Controllers), and
+// false when n is out of range or the controller is not set.
+func (c Checked) Endpoint(n int) (string, bool) {
+	if n < 1 || n > Controllers || c.Endpoints[n-1] == "" {
+		return "", false
+	}
+
+	return c.Endpoints[n-1], true
 }
 
-func (s Settings) raws() [Printers]raw {
-	return [Printers]raw{
-		{s.Printer1, s.Printer1WLED, s.Printer1LEDs, s.Printer1First, s.Printer1Gap, s.Printer1Reverse},
-		{s.Printer2, s.Printer2WLED, s.Printer2LEDs, s.Printer2First, s.Printer2Gap, s.Printer2Reverse},
-		{s.Printer3, s.Printer3WLED, s.Printer3LEDs, s.Printer3First, s.Printer3Gap, s.Printer3Reverse},
-		{s.Printer4, s.Printer4WLED, s.Printer4LEDs, s.Printer4First, s.Printer4Gap, s.Printer4Reverse},
+func (s Settings) addresses() [Controllers]string {
+	return [Controllers]string{
+		s.Controller1, s.Controller2, s.Controller3, s.Controller4,
+		s.Controller5, s.Controller6, s.Controller7, s.Controller8,
 	}
 }
 
-// Check validates the settings. A printer entry with an empty name is
-// unused; its other fields are ignored.
+// Check validates the options. An empty controller address is unused.
 func (s Settings) Check() (Checked, error) {
 	var out Checked
 
@@ -125,43 +117,17 @@ func (s Settings) Check() (Checked, error) {
 
 	out.Look = look
 
-	seen := map[string]int{}
-
-	for i, r := range s.raws() {
-		n := i + 1
-
-		name := strings.TrimSpace(r.printer)
-		if name == "" {
+	for i, address := range s.addresses() {
+		if strings.TrimSpace(address) == "" {
 			continue
 		}
 
-		if first, dup := seen[strings.ToLower(name)]; dup {
-			return Checked{}, fmt.Errorf("%w: printer_%d and printer_%d name the same printer", ErrSettings, first, n)
-		}
-
-		seen[strings.ToLower(name)] = n
-
-		endpoint, err := wled.Endpoint(r.address)
+		endpoint, err := wled.Endpoint(address)
 		if err != nil {
-			return Checked{}, fmt.Errorf("%w: printer_%d_wled: %w", ErrSettings, n, err)
+			return Checked{}, fmt.Errorf("%w: controller_%d: %w", ErrSettings, i+1, err)
 		}
 
-		strip := layout.Strip{LEDs: r.leds, First: r.first, Gap: r.gap, Slots: Slots, Reverse: r.reverse}
-
-		plan, err := strip.Cut()
-		if err != nil {
-			return Checked{}, fmt.Errorf("%w: printer_%d: %w", ErrSettings, n, err)
-		}
-
-		out.Bindings = append(out.Bindings, Binding{Printer: name, Endpoint: endpoint, Strip: strip, Plan: plan})
-	}
-
-	for i, a := range out.Bindings {
-		for _, b := range out.Bindings[i+1:] {
-			if a.Endpoint == b.Endpoint && layout.Overlaps(a.Strip, b.Strip) {
-				return Checked{}, fmt.Errorf("%w: %q and %q share LEDs on the same controller", ErrSettings, a.Printer, b.Printer)
-			}
-		}
+		out.Endpoints[i] = endpoint
 	}
 
 	return out, nil
@@ -172,8 +138,8 @@ func (s Settings) look() (Look, error) {
 		return Look{}, fmt.Errorf("%w: brightness is %d and has to be 1 to 255", ErrSettings, s.Brightness)
 	}
 
-	if s.IdleWhite < 0 || s.IdleWhite > 255 {
-		return Look{}, fmt.Errorf("%w: idle_white is %d and has to be 0 to 255", ErrSettings, s.IdleWhite)
+	if s.IdleBrightness < 0 || s.IdleBrightness > 255 {
+		return Look{}, fmt.Errorf("%w: idle_brightness is %d and has to be 0 to 255", ErrSettings, s.IdleBrightness)
 	}
 
 	active, err := ParseColor(s.ActiveColor)
@@ -181,17 +147,38 @@ func (s Settings) look() (Look, error) {
 		return Look{}, fmt.Errorf("%w: active_color: %w", ErrSettings, err)
 	}
 
-	w := uint8(s.IdleWhite)
+	level := uint8(s.IdleBrightness)
 
 	var idle wled.Color
 
-	switch strings.ToLower(strings.TrimSpace(s.White)) {
-	case "", WhiteChannel:
-		idle = wled.Color{0, 0, 0, w}
-	case WhiteMixed:
-		idle = wled.Color{w, w, w, 0}
-	default:
-		return Look{}, fmt.Errorf("%w: white is %q and has to be %s or %s", ErrSettings, s.White, WhiteChannel, WhiteMixed)
+	if c := strings.ToLower(strings.TrimSpace(s.IdleColor)); c != "" && c != IdleWhite {
+		parsed, err := ParseColor(c)
+		if err != nil {
+			return Look{}, fmt.Errorf("%w: idle_color is %q and has to be %s or #rrggbb", ErrSettings, s.IdleColor, IdleWhite)
+		}
+
+		idle = parsed.Scaled(level)
+	} else {
+		switch strings.ToLower(strings.TrimSpace(s.White)) {
+		case "", WhiteChannel:
+			idle = wled.Color{0, 0, 0, level}
+		case WhiteMixed:
+			idle = wled.Color{level, level, level, 0}
+		default:
+			return Look{}, fmt.Errorf("%w: white is %q and has to be %s or %s", ErrSettings, s.White, WhiteChannel, WhiteMixed)
+		}
+	}
+
+	var finished wled.Color
+
+	finishedOn := false
+
+	if c := strings.ToLower(strings.TrimSpace(s.FinishedColor)); c != "" && c != FinishedOff {
+		if finished, err = ParseColor(c); err != nil {
+			return Look{}, fmt.Errorf("%w: finished_color is %q and has to be %s or #rrggbb", ErrSettings, s.FinishedColor, FinishedOff)
+		}
+
+		finishedOn = true
 	}
 
 	refresh, err := time.ParseDuration(strings.TrimSpace(s.Refresh))
@@ -200,8 +187,9 @@ func (s Settings) look() (Look, error) {
 	}
 
 	return Look{
-		Brightness: s.Brightness, Idle: idle, Gap: wled.Off, Active: active,
-		FilamentColor: s.FilamentColor, Refresh: refresh,
+		Brightness: s.Brightness, Idle: idle, Gap: wled.Off, FollowChamber: s.FollowChamber,
+		Active: active, FilamentColor: s.FilamentColor,
+		Finished: finished, FinishedOn: finishedOn, Refresh: refresh,
 	}, nil
 }
 

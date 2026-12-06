@@ -1,0 +1,236 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/prusa3d/prusa-connect/sdk/accessapi"
+	"github.com/prusa3d/prusa-connect/sdk/routesapi"
+
+	"github.com/gilbert-1705/pcl-spoolglow/internal/store"
+)
+
+// fakeAccess answers access.check from a fixed list of the printers each
+// person may observe.
+type fakeAccess struct {
+	observes map[string][]string // person -> printers
+	fail     bool
+}
+
+func (f *fakeAccess) Check(_ context.Context, params accessapi.CheckParams) (accessapi.Decision, error) {
+	if f.fail {
+		return accessapi.Decision{}, errors.New("the server could not answer")
+	}
+
+	if params.Action != actionObserve || params.ObjectType != objectDevice {
+		return accessapi.Decision{}, nil
+	}
+
+	for _, id := range f.observes[params.Subject] {
+		if id == params.ObjectID {
+			return accessapi.Decision{Allowed: true}, nil
+		}
+	}
+
+	return accessapi.Decision{}, nil
+}
+
+type fixedPrinters []printerInfo
+
+func (f fixedPrinters) snapshot() []printerInfo { return f }
+
+// testService has controllers 1 and 2, printers a1 and b2 with strips, and
+// person "ann" who may observe only a1.
+func testService(t *testing.T) (*service, *fakeSender) {
+	t.Helper()
+
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := checked(t)
+	err = st.Replace([]store.Printer{
+		{DeviceID: "a1", Controller: 1, LEDs: 10},
+		{DeviceID: "b2", Controller: 2, LEDs: 5},
+	}, func(n int) bool { _, ok := cfg.Endpoint(n); return ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := &fakeSender{}
+	p := newPainter(cfg, out, quiet())
+	p.assign(context.Background(), st.Printers())
+
+	return &service{
+		cfg: cfg, store: st, painter: p,
+		follower: fixedPrinters{
+			{ID: "a1", Name: "A", Connected: true, Spools: spools{Fitted: true, Active: 2, Chamber: -1}},
+			{ID: "b2", Name: "B", Connected: true, Spools: spools{Fitted: true, Chamber: -1}},
+		},
+		access: &fakeAccess{observes: map[string][]string{"ann": {"a1"}}},
+	}, out
+}
+
+func call(t *testing.T, s *service, person, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req, err := routesapi.Request{Method: method, Path: path, Principal: person, Body: []byte(body)}.HTTP(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	s.routes().ServeHTTP(w, req)
+
+	return w
+}
+
+func TestSetupShowsOnlyObservedPrinters(t *testing.T) {
+	s, _ := testService(t)
+
+	w := call(t, s, "ann", http.MethodGet, "/setup", "")
+
+	var got setup
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+
+	if len(got.Printers) != 1 || got.Printers[0].DeviceID != "a1" {
+		t.Fatalf("printers %+v, want only a1", got.Printers)
+	}
+
+	if len(got.Controllers) != 2 || got.Controllers[0] != 1 || got.Controllers[1] != 2 {
+		t.Fatalf("controllers %v", got.Controllers)
+	}
+
+	if strings.Contains(w.Body.String(), "example") {
+		t.Fatalf("a controller address leaked: %s", w.Body)
+	}
+}
+
+func TestPrintersListIsFiltered(t *testing.T) {
+	s, _ := testService(t)
+
+	w := call(t, s, "ann", http.MethodGet, "/printers", "")
+	if strings.Contains(w.Body.String(), `"b2"`) || !strings.Contains(w.Body.String(), `"a1"`) {
+		t.Fatalf("body %s", w.Body)
+	}
+
+	w = call(t, s, "", http.MethodGet, "/printers", "")
+	if w.Body.String() != "[]\n" {
+		t.Fatalf("no person sees %s", w.Body)
+	}
+}
+
+func TestPutKeepsOtherPeoplesPrinters(t *testing.T) {
+	s, _ := testService(t)
+
+	w := call(t, s, "ann", http.MethodPut, "/printers",
+		`{"printers":[{"device_id":"a1","controller":1,"leds":59,"first":0,"gap":0,"reverse":true}]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+
+	all := s.store.Printers()
+	if len(all) != 2 {
+		t.Fatalf("store %+v, want a1 changed and b2 kept", all)
+	}
+
+	for _, pr := range all {
+		if pr.DeviceID == "a1" && (pr.LEDs != 59 || !pr.Reverse) {
+			t.Errorf("a1 not changed: %+v", pr)
+		}
+
+		if pr.DeviceID == "b2" && pr.LEDs != 5 {
+			t.Errorf("b2 changed: %+v", pr)
+		}
+	}
+}
+
+func TestPutRefusals(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want int
+	}{
+		"other printer":   {`{"printers":[{"device_id":"b2","controller":2,"leds":5}]}`, http.StatusForbidden},
+		"unknown field":   {`{"printers":[],"extra":1}`, http.StatusBadRequest},
+		"not json":        {`printers`, http.StatusBadRequest},
+		"no controller 7": {`{"printers":[{"device_id":"a1","controller":7,"leds":5}]}`, http.StatusUnprocessableEntity},
+		"too few LEDs":    {`{"printers":[{"device_id":"a1","controller":1,"leds":3}]}`, http.StatusUnprocessableEntity},
+	}
+
+	for name, tc := range cases {
+		s, _ := testService(t)
+
+		w := call(t, s, "ann", http.MethodPut, "/printers", tc.body)
+		if w.Code != tc.want {
+			t.Errorf("%s: status %d, want %d (%s)", name, w.Code, tc.want, w.Body)
+		}
+
+		if len(s.store.Printers()) != 2 || s.store.Printers()[0].LEDs != 10 {
+			t.Errorf("%s: the store changed: %+v", name, s.store.Printers())
+		}
+	}
+
+	big := `{"printers":[` + strings.Repeat(`{"device_id":"a1","controller":1,"leds":10},`, 2000) + `{}]}`
+	s, _ := testService(t)
+
+	if w := call(t, s, "ann", http.MethodPut, "/printers", big); w.Code != http.StatusBadRequest {
+		t.Errorf("oversized body: status %d", w.Code)
+	}
+}
+
+func TestTestRoute(t *testing.T) {
+	s, out := testService(t)
+	now := time.Now()
+	s.painter.now = func() time.Time { return now }
+
+	w := call(t, s, "ann", http.MethodPost, "/test", `{"device_id":"a1","slot":3}`)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+
+	if !strings.Contains(out.last(endpointA), `4,6,[255,0,0,0]`) {
+		t.Fatalf("slot 3 not lit: %s", out.last(endpointA))
+	}
+
+	if w = call(t, s, "ann", http.MethodPost, "/test", `{"device_id":"b2","slot":1}`); w.Code != http.StatusForbidden {
+		t.Errorf("another person's printer: status %d", w.Code)
+	}
+
+	out.fail = true
+	if w = call(t, s, "ann", http.MethodPost, "/test", `{"device_id":"a1","slot":1}`); w.Code != http.StatusBadGateway {
+		t.Errorf("unreachable controller: status %d", w.Code)
+	}
+
+	if strings.Contains(w.Body.String(), "example") {
+		t.Errorf("the controller address leaked: %s", w.Body)
+	}
+}
+
+func TestAccessFailsClosed(t *testing.T) {
+	s, _ := testService(t)
+	s.access = &fakeAccess{fail: true}
+
+	w := call(t, s, "ann", http.MethodGet, "/setup", "")
+	if strings.Contains(w.Body.String(), `"a1"`) {
+		t.Fatalf("a failing access check showed a printer: %s", w.Body)
+	}
+}
+
+func TestLateServiceBeforeConfigure(t *testing.T) {
+	l := &lateService{}
+	w := httptest.NewRecorder()
+	l.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/setup", nil))
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d", w.Code)
+	}
+}
