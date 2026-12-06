@@ -13,6 +13,7 @@ First public release.
 - Up to eight controllers (`controller_1` … `controller_8`); any number of printers, several on one controller. The strips are kept in `printers.json` in the module's data directory.
 - While the printer reports an MMU command, the slot that was loaded pulses. A hook is ready for the target slot once the printer reports it.
 - After a finished print the whole strip shows `finished_color` until the printer leaves that state (`off` turns it off).
+- Publishing through the Prusa Plugin Marketplace builder (`release.yml`, pinned to v1.0.2) and a dry run of the builder on every pull request (`release-check.yml`).
 - A demo G-code for a CORE One with MMU3 (`docs/demo/`) that changes through all slots without heating or extruding, to try the strip without printing.
 - `idle_color` (white or a colour) and `idle_brightness`; with `follow_chamber` the idle slots dim with the CORE One's chamber light.
 

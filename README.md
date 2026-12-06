@@ -41,7 +41,7 @@ Parts, sizing, power, wiring, a test before mounting and troubleshooting: see th
 
 ## Installation
 
-The extension is not released yet. To try it, build a release folder and install it on the server (needs Go 1.26, Node 22 and pnpm):
+Once the extension is published on the Prusa Plugin Marketplace, install it in Prusa Connect Local under **Settings → Extensions**. Until then, or to try a change, build a release folder and install it on the server (needs Go 1.26, Node 22 and pnpm):
 
 ```bash
 make core       # fetches the Prusa Connect Local source tree into .core and builds its UI libraries
@@ -49,6 +49,8 @@ make test
 make release    # builds release/spoolglow/ and release/spoolglow-<version>.tar.gz
 prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from release/spoolglow -approve
 ```
+
+Releases are built and published by the Prusa Plugin Marketplace builder from a GitHub release tagged `v<version>` (`.github/workflows/release.yml`). Every pull request runs the same builder as a dry run (`.github/workflows/release-check.yml`), which builds and checks everything but uploads nothing. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Settings
 
