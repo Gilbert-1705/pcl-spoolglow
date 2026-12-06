@@ -40,6 +40,10 @@ type painter struct {
 	mu     sync.Mutex
 	strips map[string]*strip // by device ID
 	phase  bool              // the low half of a pulse
+
+	// sending counts the strips that have a sender running, so a test can
+	// wait until everything queued has gone out.
+	sending sync.WaitGroup
 }
 
 // strip is what the painter knows and last did for one printer.
@@ -54,9 +58,18 @@ type strip struct {
 	testSlot  int
 	testUntil time.Time
 
+	// want is the last body queued for the strip, body the last one the
+	// controller took.
+	want    []byte
 	body    []byte
 	failed  bool
 	lastErr string
+
+	// pending is the next body to send while a sender runs for the strip.
+	// Requests are never sent under mu: a controller that does not answer
+	// holds up only its own strip, not the others or the routes.
+	pending []byte
+	busy    bool
 }
 
 func newPainter(cfg config.Checked, client sender, log *slog.Logger) *painter {
@@ -97,7 +110,7 @@ func (p *painter) assign(ctx context.Context, printers []store.Printer) {
 
 		dark := wled.Scene{Plan: old.plan, ActiveColor: wled.Off, Idle: wled.Off, Gap: wled.Off}
 		if body, err := wled.Body(dark, p.cfg.Look.Brightness); err == nil {
-			_ = p.send(ctx, old, body)
+			p.queue(ctx, old, body)
 		}
 	}
 
@@ -130,25 +143,46 @@ func (p *painter) show(ctx context.Context, deviceID string, s spools) {
 // seconds, so the layout can be checked at the printer.
 func (p *painter) test(ctx context.Context, deviceID string, slot int) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 
 	st, ok := p.strips[deviceID]
 	if !ok {
+		p.mu.Unlock()
+
 		return errNotAssigned
 	}
 
 	if slot < 1 || slot > len(st.plan.Slots) {
+		p.mu.Unlock()
+
 		return errors.New("there is no such slot")
 	}
 
 	st.testSlot, st.testUntil = slot, p.now().Add(testFor)
 	p.paint(ctx, st, true)
+	p.mu.Unlock()
 
-	if st.failed {
-		return errors.New(st.lastErr)
+	// The answer waits for this strip's sender, never for another strip.
+	deadline := time.Now().Add(3 * wled.Timeout)
+
+	for {
+		p.mu.Lock()
+		done, failed, reason := !st.busy, st.failed, st.lastErr
+		p.mu.Unlock()
+
+		if done {
+			if failed {
+				return errors.New(reason)
+			}
+
+			return nil
+		}
+
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return errors.New("the LED controller did not answer in time")
+		}
+
+		time.Sleep(20 * time.Millisecond)
 	}
-
-	return nil
 }
 
 // scene is what a strip shows now.
@@ -211,22 +245,61 @@ func (p *painter) paint(ctx context.Context, st *strip, always bool) {
 		return
 	}
 
-	if !always && !st.failed && bytes.Equal(body, st.body) {
+	if !always && !st.failed && bytes.Equal(body, st.want) {
 		return
 	}
 
-	if p.send(ctx, st, body) == nil {
-		st.body = body
+	st.want = body
+	p.queue(ctx, st, body)
+}
+
+// queue hands body to the strip's sender and starts one if none runs. A
+// newer body replaces one that has not gone out yet. p.mu is held.
+func (p *painter) queue(ctx context.Context, st *strip, body []byte) {
+	st.pending = body
+	if st.busy {
+		return
+	}
+
+	st.busy = true
+	p.sending.Add(1)
+
+	// The sender outlives a request that queued the body; it ends when
+	// nothing is left to send.
+	go p.drain(context.WithoutCancel(ctx), st)
+}
+
+// drain sends the strip's pending bodies, one at a time, until none is left.
+func (p *painter) drain(ctx context.Context, st *strip) {
+	defer p.sending.Done()
+
+	for {
+		p.mu.Lock()
+		body := st.pending
+		st.pending = nil
+
+		if body == nil {
+			st.busy = false
+			p.mu.Unlock()
+
+			return
+		}
+
+		endpoint := st.endpoint
+		p.mu.Unlock()
+
+		sendCtx, cancel := context.WithTimeout(ctx, wled.Timeout)
+		err := p.client.Send(sendCtx, endpoint, body)
+		cancel()
+
+		p.mu.Lock()
+		p.record(ctx, st, body, err)
+		p.mu.Unlock()
 	}
 }
 
-// send posts a body to a strip's controller and keeps its health. The caller
-// holds p.mu.
-func (p *painter) send(ctx context.Context, st *strip, body []byte) error {
-	sendCtx, cancel := context.WithTimeout(ctx, wled.Timeout)
-	err := p.client.Send(sendCtx, st.endpoint, body)
-	cancel()
-
+// record notes how a send went. p.mu is held.
+func (p *painter) record(ctx context.Context, st *strip, body []byte, err error) {
 	if err != nil {
 		// One line when a controller stops answering, not one per refresh.
 		if !st.failed {
@@ -236,17 +309,18 @@ func (p *painter) send(ctx context.Context, st *strip, body []byte) error {
 
 		st.failed, st.lastErr = true, err.Error()
 
-		return err
+		return
 	}
 
 	if st.failed {
 		p.log.InfoContext(ctx, "the LED controller of a printer answers again", "printer", st.printer.DeviceID)
 	}
 
-	st.failed, st.lastErr = false, ""
-
-	return nil
+	st.body, st.failed, st.lastErr = body, false, ""
 }
+
+// settle waits until every queued body has gone out. Tests use it.
+func (p *painter) settle() { p.sending.Wait() }
 
 // tick runs half a pulse: strips whose MMU is busy and strips whose test
 // ran out are painted.

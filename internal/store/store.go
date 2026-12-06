@@ -62,7 +62,11 @@ type Controllers func(n int) bool
 // Check validates a set of printers: known controller, a strip that can be
 // cut, each printer once, and no two strips sharing an LED on one
 // controller.
-func Check(printers []Printer, configured Controllers) error {
+//
+// A strip already in before, unchanged, may name a controller that is no
+// longer set up: it stays dark but does not keep anyone from saving. A
+// changed or new strip must name a controller that is set up.
+func Check(printers []Printer, configured Controllers, before []Printer) error {
 	if len(printers) > MaxPrinters {
 		return fmt.Errorf("%w: %d printers, at most %d", ErrInvalid, len(printers), MaxPrinters)
 	}
@@ -80,7 +84,7 @@ func Check(printers []Printer, configured Controllers) error {
 
 		seen[p.DeviceID] = true
 
-		if configured == nil || !configured(p.Controller) {
+		if !set(configured, p.Controller) && !slices.Contains(before, p) {
 			return fmt.Errorf("%w: controller %d is not set up in the extension's settings", ErrInvalid, p.Controller)
 		}
 
@@ -91,7 +95,7 @@ func Check(printers []Printer, configured Controllers) error {
 
 	for i, a := range printers {
 		for _, b := range printers[i+1:] {
-			if a.Controller == b.Controller && layout.Overlaps(a.Strip(), b.Strip()) {
+			if a.Controller == b.Controller && set(configured, a.Controller) && layout.Overlaps(a.Strip(), b.Strip()) {
 				return fmt.Errorf("%w: two printers share LEDs on controller %d", ErrInvalid, a.Controller)
 			}
 		}
@@ -164,7 +168,7 @@ func (s *Store) Printers() []Printer {
 // Replace checks printers and writes them, atomically: a crash leaves the
 // old file or the new one, never half of it.
 func (s *Store) Replace(printers []Printer, configured Controllers) error {
-	if err := Check(printers, configured); err != nil {
+	if err := Check(printers, configured, s.Printers()); err != nil {
 		return err
 	}
 
@@ -205,4 +209,9 @@ func (s *Store) Replace(printers []Printer, configured Controllers) error {
 	s.printers = slices.Clone(printers)
 
 	return nil
+}
+
+// set reports whether controller n is set up.
+func set(configured Controllers, n int) bool {
+	return configured != nil && configured(n)
 }

@@ -11,6 +11,12 @@ All notable changes to this project are documented here. The format follows [Kee
 - After a finished print the whole strip shows `finished_color` until the printer leaves that state (`off` turns it off).
 - `idle_color` (white or a colour) and `idle_brightness`; with `follow_chamber` the idle slots dim with the CORE One's chamber light.
 
+### Fixed (review of 6 December 2026)
+- A strip whose controller option was emptied no longer blocks saving for everyone (SG-01). Strips of printers removed from Prusa Connect are counted on the overview and can be removed there.
+- A controller that does not answer no longer holds up other strips, the settings page or the printer card: colours are sent outside the painter's lock, one sender per strip (SG-02).
+- The security notes say what the 422 answer reveals about strips a person cannot see (SG-03).
+- Routes with a body take only `application/json` (SG-04).
+
 ### Changed
 - The per-printer options `printer_<n>`, `printer_<n>_wled`, `_leds`, `_first`, `_gap` and `_reverse` are replaced by the controller options and the card on each printer. `idle_white` is now `idle_brightness`.
 

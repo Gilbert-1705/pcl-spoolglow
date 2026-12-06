@@ -16,9 +16,27 @@ type fakeSender struct {
 	mu   sync.Mutex
 	sent map[string][]string
 	fail bool
+
+	// settle waits for the painter's senders before the sends are read.
+	settle func()
+	// block holds every send to this endpoint until the channel closes.
+	block     string
+	unblocked chan struct{}
 }
 
-func (f *fakeSender) Send(_ context.Context, endpoint string, body []byte) error {
+func (f *fakeSender) Send(ctx context.Context, endpoint string, body []byte) error {
+	f.mu.Lock()
+	block, unblocked := f.block, f.unblocked
+	f.mu.Unlock()
+
+	if endpoint == block && unblocked != nil {
+		select {
+		case <-unblocked:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -36,6 +54,10 @@ func (f *fakeSender) Send(_ context.Context, endpoint string, body []byte) error
 }
 
 func (f *fakeSender) last(endpoint string) string {
+	if f.settle != nil {
+		f.settle()
+	}
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -48,6 +70,10 @@ func (f *fakeSender) last(endpoint string) string {
 }
 
 func (f *fakeSender) count(endpoint string) int {
+	if f.settle != nil {
+		f.settle()
+	}
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -84,11 +110,13 @@ func twoPrinters(t *testing.T) (*painter, *fakeSender) {
 
 	out := &fakeSender{}
 	p := newPainter(checked(t), out, quiet())
+	out.settle = p.settle
 	p.assign(context.Background(), []store.Printer{
 		{DeviceID: "a1", Controller: 1, LEDs: 10},
 		{DeviceID: "b2", Controller: 2, LEDs: 5},
 	})
 
+	p.settle()
 	out.sent = nil
 
 	return p, out
@@ -97,6 +125,7 @@ func twoPrinters(t *testing.T) (*painter, *fakeSender) {
 func TestAssignPaintsEveryStrip(t *testing.T) {
 	out := &fakeSender{}
 	p := newPainter(checked(t), out, quiet())
+	out.settle = p.settle
 	p.assign(context.Background(), []store.Printer{
 		{DeviceID: "a1", Controller: 1, LEDs: 10},
 		{DeviceID: "zz", Controller: 7, LEDs: 10}, // controller 7 is not set
@@ -237,14 +266,19 @@ func TestRetriesAfterFailure(t *testing.T) {
 	p, out := twoPrinters(t)
 	ctx := context.Background()
 
+	out.mu.Lock()
 	out.fail = true
+	out.mu.Unlock()
 	p.show(ctx, "b2", spools{Chamber: -1, Active: 1})
+	p.settle()
 
 	if st, _ := p.status("b2"); st.Reachable || st.Error == "" {
 		t.Fatalf("status after a failure: %+v", st)
 	}
 
+	out.mu.Lock()
 	out.fail = false
+	out.mu.Unlock()
 	p.show(ctx, "b2", spools{Chamber: -1, Active: 1})
 
 	if n := out.count(endpointB); n != 1 {
@@ -288,5 +322,35 @@ func TestIdleFollowsTheChamberLight(t *testing.T) {
 	got = out.last(endpointA)
 	if !strings.Contains(got, `2,4,[0,0,0,0]`) || !strings.Contains(got, `0,2,[255,0,0,0]`) {
 		t.Fatalf("chamber off: idle not dark or active gone: %s", got)
+	}
+}
+
+func TestAControllerThatHangsHoldsUpOnlyItsStrip(t *testing.T) {
+	p, out := twoPrinters(t)
+
+	out.mu.Lock()
+	out.block, out.unblocked = endpointA, make(chan struct{})
+	out.mu.Unlock()
+
+	start := time.Now()
+	p.show(context.Background(), "a1", spools{Chamber: -1, Active: 1})
+	p.show(context.Background(), "b2", spools{Chamber: -1, Active: 2})
+
+	if _, ok := p.status("a1"); !ok || time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("show or status waited for the hanging controller (%v)", time.Since(start))
+	}
+
+	if err := p.test(context.Background(), "b2", 3); err != nil {
+		t.Fatalf("testing b2 while a1 hangs: %v", err)
+	}
+
+	// Later bodies for the hanging strip replace each other; only the
+	// newest goes out once it answers.
+	p.show(context.Background(), "a1", spools{Chamber: -1, Active: 2})
+	p.show(context.Background(), "a1", spools{Chamber: -1, Active: 3})
+	close(out.unblocked)
+
+	if n := out.count(endpointA); n != 2 || !strings.Contains(out.last(endpointA), `4,6,[255,0,0,0]`) {
+		t.Fatalf("a1: %d sends, last %s", n, out.last(endpointA))
 	}
 }

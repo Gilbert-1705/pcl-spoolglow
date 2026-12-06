@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"sync"
 
+	"github.com/prusa3d/prusa-connect/sdk/deviceapi"
 	"github.com/prusa3d/prusa-connect/sdk/routesapi"
 
 	"github.com/gilbert-1705/pcl-spoolglow/internal/config"
@@ -23,6 +25,10 @@ type service struct {
 	painter  *painter
 	follower interface{ snapshot() []printerInfo }
 	access   checker
+	// devices tells a removed printer from one the person may not see.
+	devices interface {
+		Get(ctx context.Context, params deviceapi.GetParams) (deviceapi.Device, error)
+	}
 
 	// saving makes one PUT /printers read, merge and write at a time.
 	saving sync.Mutex
@@ -42,6 +48,9 @@ type setup struct {
 	Controllers []int           `json:"controllers"`
 	Slots       int             `json:"slots"`
 	Printers    []store.Printer `json:"printers"`
+	// Orphans counts the strips of printers that were removed from Prusa
+	// Connect. Nobody can see them, so DELETE /orphans removes them.
+	Orphans int `json:"orphans"`
 }
 
 // printerView is one printer as GET /printers answers it.
@@ -149,6 +158,23 @@ func (s *service) routes() http.Handler {
 		s.changeOne(w, req, req.PathValue("id"), nil)
 	})
 
+	// The strips of removed printers: no person may observe such a printer,
+	// so no one could remove its strip otherwise, and its LEDs would stay
+	// taken.
+	mux.HandleFunc("DELETE /orphans", func(w http.ResponseWriter, req *http.Request) {
+		s.saving.Lock()
+		defer s.saving.Unlock()
+
+		next := []store.Printer{}
+		for _, pr := range s.store.Printers() {
+			if !s.removed(req.Context(), pr.DeviceID) {
+				next = append(next, pr)
+			}
+		}
+
+		s.save(w, req, routesapi.PrincipalOf(req), next)
+	})
+
 	mux.HandleFunc("POST /test", func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
 			DeviceID string `json:"device_id"`
@@ -243,17 +269,43 @@ func (s *service) setupFor(ctx context.Context, person string) setup {
 	}
 
 	for _, pr := range s.store.Printers() {
-		if mayObserve(ctx, s.access, person, pr.DeviceID) {
+		switch {
+		case mayObserve(ctx, s.access, person, pr.DeviceID):
 			out.Printers = append(out.Printers, pr)
+		case s.removed(ctx, pr.DeviceID):
+			out.Orphans++
 		}
 	}
 
 	return out
 }
 
+// removed reports whether a printer was removed from Prusa Connect. A
+// printer that cannot be read for any other reason counts as still there.
+func (s *service) removed(ctx context.Context, id string) bool {
+	if s.devices == nil {
+		return false
+	}
+
+	d, err := s.devices.Get(ctx, deviceapi.GetParams{ID: id})
+
+	return errors.Is(err, deviceapi.ErrNoDevice) || err == nil && d.Retired
+}
+
 // readJSON reads a bounded JSON body that holds nothing it does not know,
 // and answers 400 otherwise.
+//
+// Only application/json is taken. A browser sends a plain form or text
+// from another site without asking the server first, but never JSON, so
+// this keeps such a request from changing a strip.
 func readJSON(w http.ResponseWriter, req *http.Request, into any) bool {
+	media, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "send the request as application/json")
+
+		return false
+	}
+
 	decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxBody))
 	decoder.DisallowUnknownFields()
 

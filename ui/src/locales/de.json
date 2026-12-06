@@ -38,5 +38,8 @@
   "howto.printer": "Auf dem Reiter „Printer“ jedes Druckers die Karte „Spool lights“ öffnen, Controller und Aufteilung in Slots wählen und speichern.",
   "howto.test": "Dort mit den Testknöpfen jeden Slot leuchten lassen, um die Richtung zu prüfen.",
   "overview.strip": "Controller {n} · {leds} LEDs",
-  "overview.noStrip": "Kein Streifen"
+  "overview.noStrip": "Kein Streifen",
+  "orphans.note": "Streifen von {n} entfernten Druckern sind noch gespeichert und belegen ihre LEDs.",
+  "orphans.remove": "Entfernen",
+  "orphans.removed": "Die Streifen entfernter Drucker sind gelöscht."
 }

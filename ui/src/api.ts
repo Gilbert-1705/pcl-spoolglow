@@ -19,6 +19,8 @@ export interface Setup {
   slots: number;
   /** Strips of the printers this person may observe. */
   printers: Strip[];
+  /** Strips of printers removed from Prusa Connect. */
+  orphans: number;
 }
 
 /** What a strip did last, from GET /printers. */
@@ -101,6 +103,10 @@ export const removeStrip = async (deviceId: string): Promise<Setup> =>
   (await (
     await ask(`/printers/${encodeURIComponent(deviceId)}`, { method: 'DELETE' })
   ).json()) as Setup;
+
+/** Removes the strips of printers removed from Prusa Connect. */
+export const removeOrphans = async (): Promise<Setup> =>
+  (await (await ask('/orphans', { method: 'DELETE' })).json()) as Setup;
 
 /** Lights one slot of a saved strip for a few seconds. */
 export const testSlot = async (deviceId: string, slot: number): Promise<void> => {

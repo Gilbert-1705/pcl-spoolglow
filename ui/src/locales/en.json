@@ -38,5 +38,8 @@
   "howto.printer": "On each printer's Printer tab, open the Spool lights card, choose the controller and how the strip is cut into slots, and save.",
   "howto.test": "Light each slot with the test buttons there to check the direction.",
   "overview.strip": "Controller {n} · {leds} LEDs",
-  "overview.noStrip": "No strip"
+  "overview.noStrip": "No strip",
+  "orphans.note": "Strips of {n} removed printer(s) are still saved and keep their LEDs taken.",
+  "orphans.remove": "Remove them",
+  "orphans.removed": "The strips of removed printers are gone."
 }

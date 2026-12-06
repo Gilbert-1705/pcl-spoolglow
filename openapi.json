@@ -83,6 +83,9 @@
           },
           "422": {
             "description": "The strips cannot be used."
+          },
+          "415": {
+            "description": "The body is not sent as application/json."
           }
         }
       }
@@ -115,6 +118,9 @@
           },
           "502": {
             "description": "The controller did not take the colours."
+          },
+          "415": {
+            "description": "The body is not sent as application/json."
           }
         }
       }
@@ -166,6 +172,9 @@
           },
           "422": {
             "description": "The strip cannot be used."
+          },
+          "415": {
+            "description": "The body is not sent as application/json."
           }
         }
       },
@@ -187,6 +196,26 @@
           },
           "403": {
             "description": "A printer the person may not observe."
+          }
+        }
+      }
+    },
+    "/orphans": {
+      "delete": {
+        "operationId": "remove-orphans",
+        "summary": "Remove the strips of printers removed from Prusa Connect",
+        "description": "A removed printer can be observed by nobody, so its strip could not be removed otherwise. Strips of printers that still exist stay, whether or not the person may observe them. Answers the new setup.",
+        "responses": {
+          "200": {
+            "description": "The new setup.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           }
         }
       }

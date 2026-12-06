@@ -101,13 +101,13 @@ func TestCheckRefuses(t *testing.T) {
 	}
 
 	for name, printers := range cases {
-		if err := Check(printers, only(1, 2)); !errors.Is(err, ErrInvalid) {
+		if err := Check(printers, only(1, 2), nil); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err %v, want ErrInvalid", name, err)
 		}
 	}
 
 	many := make([]Printer, MaxPrinters+1)
-	if err := Check(many, only(1)); !errors.Is(err, ErrInvalid) {
+	if err := Check(many, only(1), nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("too many: err %v", err)
 	}
 }
@@ -118,7 +118,7 @@ func TestSameLEDsOnDifferentControllers(t *testing.T) {
 		{DeviceID: "b2", Controller: 2, LEDs: 59},
 	}
 
-	if err := Check(printers, only(1, 2)); err != nil {
+	if err := Check(printers, only(1, 2), nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -154,5 +154,31 @@ func TestBrokenFileIsAnError(t *testing.T) {
 
 	if _, err := Open(dir); err == nil {
 		t.Fatal("an oversized file was read")
+	}
+}
+
+func TestAStripOnARemovedControllerDoesNotBlockSaving(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gone := Printer{DeviceID: "old", Controller: 2, LEDs: 10}
+	if err = s.Replace([]Printer{gone}, only(1, 2)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Controller 2 is emptied in the options. The old strip stays as it is
+	// and a new one on controller 1 can still be saved.
+	if err = s.Replace([]Printer{gone, {DeviceID: "new", Controller: 1, LEDs: 10}}, only(1)); err != nil {
+		t.Fatalf("saving next to a strip on a removed controller: %v", err)
+	}
+
+	// Changing the old strip still needs a controller that is set up.
+	changed := gone
+	changed.LEDs = 12
+
+	if err = s.Replace([]Printer{changed}, only(1)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a changed strip on a removed controller was taken: %v", err)
 	}
 }

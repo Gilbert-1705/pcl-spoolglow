@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prusa3d/prusa-connect/sdk/accessapi"
+	"github.com/prusa3d/prusa-connect/sdk/deviceapi"
 	"github.com/prusa3d/prusa-connect/sdk/routesapi"
 
 	"github.com/gilbert-1705/pcl-spoolglow/internal/store"
@@ -41,6 +42,17 @@ func (f *fakeAccess) Check(_ context.Context, params accessapi.CheckParams) (acc
 	return accessapi.Decision{}, nil
 }
 
+// knownDevices knows the printers that exist; any other is removed.
+type knownDevices map[string]bool
+
+func (f knownDevices) Get(_ context.Context, params deviceapi.GetParams) (deviceapi.Device, error) {
+	if !f[params.ID] {
+		return deviceapi.Device{}, deviceapi.ErrNoDevice
+	}
+
+	return deviceapi.Device{ID: params.ID}, nil
+}
+
 type fixedPrinters []printerInfo
 
 func (f fixedPrinters) snapshot() []printerInfo { return f }
@@ -66,7 +78,9 @@ func testService(t *testing.T) (*service, *fakeSender) {
 
 	out := &fakeSender{}
 	p := newPainter(cfg, out, quiet())
+	out.settle = p.settle
 	p.assign(context.Background(), st.Printers())
+	p.settle()
 
 	return &service{
 		cfg: cfg, store: st, painter: p,
@@ -74,14 +88,20 @@ func testService(t *testing.T) (*service, *fakeSender) {
 			{ID: "a1", Name: "A", Connected: true, Spools: spools{Fitted: true, Active: 2, Chamber: -1}},
 			{ID: "b2", Name: "B", Connected: true, Spools: spools{Fitted: true, Chamber: -1}},
 		},
-		access: &fakeAccess{observes: map[string][]string{"ann": {"a1"}}},
+		access:  &fakeAccess{observes: map[string][]string{"ann": {"a1"}}},
+		devices: knownDevices{"a1": true, "b2": true},
 	}, out
 }
 
 func call(t *testing.T, s *service, person, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req, err := routesapi.Request{Method: method, Path: path, Principal: person, Body: []byte(body)}.HTTP(t.Context())
+	r := routesapi.Request{Method: method, Path: path, Principal: person, Body: []byte(body)}
+	if body != "" {
+		r.Headers = map[string][]string{"Content-Type": {"application/json; charset=utf-8"}}
+	}
+
+	req, err := r.HTTP(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +225,10 @@ func TestTestRoute(t *testing.T) {
 		t.Errorf("another person's printer: status %d", w.Code)
 	}
 
+	out.mu.Lock()
 	out.fail = true
+	out.mu.Unlock()
+
 	if w = call(t, s, "ann", http.MethodPost, "/test", `{"device_id":"a1","slot":1}`); w.Code != http.StatusBadGateway {
 		t.Errorf("unreachable controller: status %d", w.Code)
 	}
@@ -289,5 +312,81 @@ func TestDeleteOnePrinter(t *testing.T) {
 	all := s.store.Printers()
 	if len(all) != 1 || all[0].DeviceID != "b2" {
 		t.Fatalf("store %+v, want only b2", all)
+	}
+}
+
+func TestOrphansCanBeRemoved(t *testing.T) {
+	s, _ := testService(t)
+
+	// b2 is removed from Prusa Connect. Ann never saw it and still cannot.
+	s.devices = knownDevices{"a1": true}
+
+	var got setup
+	w := call(t, s, "ann", http.MethodGet, "/setup", "")
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.Orphans != 1 || len(got.Printers) != 1 {
+		t.Fatalf("setup %s", w.Body)
+	}
+
+	if strings.Contains(w.Body.String(), `"b2"`) {
+		t.Fatalf("the removed printer is named: %s", w.Body)
+	}
+
+	if w = call(t, s, "ann", http.MethodDelete, "/orphans", ""); w.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+
+	if all := s.store.Printers(); len(all) != 1 || all[0].DeviceID != "a1" {
+		t.Fatalf("store %+v, want only a1", all)
+	}
+}
+
+func TestOrphansKeepPrintersThatExist(t *testing.T) {
+	s, _ := testService(t)
+
+	// b2 exists but Ann may not see it: it is no orphan.
+	if w := call(t, s, "ann", http.MethodDelete, "/orphans", ""); w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+
+	if len(s.store.Printers()) != 2 {
+		t.Fatalf("a strip of an existing printer was removed: %+v", s.store.Printers())
+	}
+}
+
+func TestOnlyJSONIsTaken(t *testing.T) {
+	s, out := testService(t)
+	before := out.count(endpointA)
+
+	for _, kind := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
+		for _, route := range []struct{ method, path, body string }{
+			{http.MethodPost, "/test", `{"device_id":"a1","slot":1}`},
+			{http.MethodPut, "/printers/a1", `{"controller":1,"leds":9}`},
+			{http.MethodPut, "/printers", `{"printers":[]}`},
+		} {
+			r := routesapi.Request{Method: route.method, Path: route.path, Principal: "ann", Body: []byte(route.body)}
+			if kind != "" {
+				r.Headers = map[string][]string{"Content-Type": {kind}}
+			}
+
+			req, err := r.HTTP(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			w := httptest.NewRecorder()
+			s.routes().ServeHTTP(w, req)
+
+			if w.Code != http.StatusUnsupportedMediaType {
+				t.Errorf("%s %s as %q: status %d, want 415", route.method, route.path, kind, w.Code)
+			}
+		}
+	}
+
+	if n := out.count(endpointA) - before; n != 0 {
+		t.Fatalf("a refused request lit the strip (%d sends)", n)
+	}
+
+	if s.store.Printers()[0].LEDs != 10 {
+		t.Fatalf("a refused request changed the store: %+v", s.store.Printers())
 	}
 }

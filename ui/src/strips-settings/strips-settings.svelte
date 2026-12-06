@@ -8,10 +8,10 @@
   the pane names itself.
 -->
 <script lang="ts">
-  import { ListingSkeleton, RowList, SettingsPane } from '@prusa/connect-ui/primitives';
+  import { Button, ListingSkeleton, RowList, SettingsPane } from '@prusa/connect-ui/primitives';
   import { onMount } from 'svelte';
 
-  import { type Printer, readPrinters, readSetup, type Setup } from '../api';
+  import { type Printer, readPrinters, readSetup, removeOrphans, type Setup } from '../api';
   import { heldHost } from '../host';
 
   const t = heldHost().t;
@@ -19,12 +19,30 @@
   let setup = $state.raw<Setup | undefined>(undefined);
   let printers = $state.raw<Printer[]>([]);
   let message = $state('');
+  let failed = $state(false);
+  let busy = $state(false);
+
+  const clean = async (): Promise<void> => {
+    busy = true;
+    message = '';
+    failed = false;
+    try {
+      setup = await removeOrphans();
+      message = t('orphans.removed');
+    } catch (error) {
+      failed = true;
+      message = t('settings.saveFailed', { error: (error as Error).message ?? String(error) });
+    } finally {
+      busy = false;
+    }
+  };
 
   onMount(() => {
     void (async () => {
       try {
         [setup, printers] = await Promise.all([readSetup(), readPrinters()]);
       } catch (error) {
+        failed = true;
         message = t('settings.readFailed', { error: (error as Error).message ?? String(error) });
       }
     })();
@@ -42,7 +60,7 @@
   };
 </script>
 
-<SettingsPane title={t('settings.title')} edged {message} messageIsFailure={message !== ''}>
+<SettingsPane title={t('settings.title')} edged {message} messageIsFailure={failed}>
   <div
     class="flex max-w-3xl flex-col gap-section-gap p-panel-padding-mobile @lg/pane:p-panel-padding"
   >
@@ -52,7 +70,16 @@
       <li>{t('howto.test')}</li>
     </ol>
 
-    {#if setup === undefined && message === ''}
+    {#if setup && setup.orphans > 0}
+      <div class="flex flex-wrap items-center gap-3 text-sm" data-part="orphans">
+        <span>{t('orphans.note', { n: setup.orphans })}</span>
+        <Button type="button" variant="secondary" size="sm" disabled={busy} onclick={() => void clean()}>
+          {t('orphans.remove')}
+        </Button>
+      </div>
+    {/if}
+
+    {#if setup === undefined && !failed}
       <ListingSkeleton label={t('settings.reading')} rows={2} />
     {:else if setup && setup.controllers.length === 0}
       <p class="text-body" data-part="no-controller">{t('settings.noController')}</p>
