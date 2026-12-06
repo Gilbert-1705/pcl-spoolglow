@@ -55,11 +55,13 @@ prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from relea
 Setting up takes two steps:
 
 1. **Options** (Settings → Extensions → MMU Spool Lights): the addresses of up to eight WLED controllers and how the strips look.
-2. **Settings page** (Settings → Spool lights): which printer has a strip, on which controller, and how the strip is cut into slots. Every printer you may see gets a row with:
+2. **On each printer** (the printer's Printer tab, card "Spool lights"), the same way a camera is set up on its printer: whether the printer has a strip, on which controller it hangs and how it is cut into slots. The card has:
    - controller, number of LEDs, first LED, gap between slots, slot 1 at the far end;
    - presets for the strips from the hardware guide (42 cm and 52 cm at 144 LEDs/m);
    - a preview of how the strip is cut;
    - test buttons that light one slot for five seconds.
+
+The extension's own page (Settings → Spool lights) gives the steps and an overview of which printer hangs on which controller.
 
 Several printers can share one controller (with different first LEDs), and there is no limit on printers beyond the eight controllers.
 
@@ -85,7 +87,7 @@ The chamber light has no colour Prusa Connect Local reports, only its brightness
 ## Network and security
 
 - The only connections the extension makes outside Prusa Connect are HTTP requests to the WLED controllers in `controller_1` … `controller_8` (declared under `egress` in `module.yaml`). It sends LED positions, colours and brightness, no print data.
-- The settings page shows, changes and tests only printers you may see in Prusa Connect. It never shows the controller addresses.
+- The printer card and the overview show, change and test only printers you may see in Prusa Connect. They never show the controller addresses.
 - Addresses with another scheme, port, a user, a path or a query are refused. Redirects are not followed, proxy settings are ignored, every request times out after 3 seconds.
 - Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 

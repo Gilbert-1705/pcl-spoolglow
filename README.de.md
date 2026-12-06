@@ -55,11 +55,13 @@ prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from relea
 Die Einrichtung hat zwei Schritte:
 
 1. **Optionen** (Einstellungen → Erweiterungen → MMU Spool Lights): die Adressen von bis zu acht WLED-Controllern und wie die Streifen aussehen.
-2. **Einstellungsseite** (Einstellungen → Spulenbeleuchtung): welcher Drucker einen Streifen hat, an welchem Controller, und wie der Streifen in Slots geteilt wird. Jeder Drucker, den du sehen darfst, bekommt eine Zeile mit:
+2. **Am Drucker** (Reiter „Printer“ des Druckers, Karte „Spool lights“), so wie eine Kamera an ihrem Drucker eingerichtet wird: ob der Drucker einen Streifen hat, an welchem Controller er hängt und wie er in Slots geteilt wird. Die Karte hat:
    - Controller, Anzahl LEDs, erste LED, Lücke zwischen den Slots, Slot 1 am fernen Ende;
    - Vorlagen für die Streifen aus der Hardware-Anleitung (42 cm und 52 cm bei 144 LEDs/m);
    - einer Vorschau, wie der Streifen geteilt wird;
    - Testknöpfen, die einen Slot fünf Sekunden leuchten lassen.
+
+Die eigene Seite der Erweiterung (Einstellungen → Spool lights) nennt die Schritte und zeigt, welcher Drucker an welchem Controller hängt.
 
 Mehrere Drucker können sich einen Controller teilen (mit unterschiedlicher erster LED). Über die acht Controller hinaus gibt es keine Grenze für Drucker.
 
@@ -70,7 +72,7 @@ Die fünf Slots teilen sich die LEDs, die nach den Lücken übrig bleiben, so gl
 ## Netz und Sicherheit
 
 - Die einzigen Verbindungen außerhalb von Prusa Connect sind HTTP-Anfragen an die WLED-Controller aus `controller_1` … `controller_8` (in `module.yaml` unter `egress` angegeben). Gesendet werden LED-Positionen, Farben und Helligkeit, keine Druckdaten.
-- Die Einstellungsseite zeigt, ändert und testet nur Drucker, die du in Prusa Connect sehen darfst. Die Controller-Adressen zeigt sie nie.
+- Die Karte am Drucker und die Übersicht zeigen, ändern und testen nur Drucker, die du in Prusa Connect sehen darfst. Die Controller-Adressen zeigen sie nie.
 - Adressen mit anderem Schema, Port, Benutzer, Pfad oder Query werden abgelehnt. Weiterleitungen werden nicht verfolgt, Proxy-Einstellungen ignoriert, jede Anfrage bricht nach 3 Sekunden ab.
 - Details für Prüfer: [docs/security-notes.md](docs/security-notes.md). Schwachstellen melden: [SECURITY.md](SECURITY.md).
 

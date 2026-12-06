@@ -118,7 +118,8 @@ func run() error {
 			// process: a changed setting restarts the module.
 			started.Do(func() {
 				p := newPainter(checked, wled.NewClient(), log)
-				f := newFollower(deviceapi.NewClient(conn),
+				devices := deviceapi.NewClient(conn)
+				f := newFollower(devices,
 					func(ctx context.Context, params busapi.SubscribeParams, onWindow func(busapi.Window) error) error {
 						return busapi.Subscribe(ctx, conn, params, onWindow)
 					},
@@ -127,7 +128,7 @@ func run() error {
 
 				svc.set(&service{
 					cfg: checked, store: printers, painter: p, follower: f,
-					access: accessapi.NewClient(conn),
+					access: accessapi.NewClient(conn), devices: devices,
 				})
 
 				workers.Add(2)

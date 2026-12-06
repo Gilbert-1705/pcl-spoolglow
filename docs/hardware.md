@@ -115,7 +115,7 @@ curl -s -X POST http://wled-spools.local/json/state -H 'Content-Type: applicatio
   -d '{"on":true,"bri":80,"seg":{"id":0,"i":[0,60,[0,0,0,0],0,1,[0,255,0,0],4,5,[0,0,0,255],9,10,[0,0,0,255],14,15,[0,0,0,255],19,20,[0,0,0,255],24,25,[0,0,0,255],29,30,[0,0,0,255],34,35,[0,0,0,255],39,40,[0,0,0,255],44,45,[0,0,0,255],49,50,[0,0,0,255],54,55,[0,0,0,255],59,60,[255,0,0,0]]}}'
 ```
 
-No red LED at the end → the strip is shorter than configured; set the number of LEDs in WLED and in the extension to what you counted. Note which end slot 1 is on (the input end): if slot 1 of the MMU is at the other end, tick **Slot 1 at the far end** for that printer on the settings page.
+No red LED at the end → the strip is shorter than configured; set the number of LEDs in WLED and in the extension to what you counted. Note which end slot 1 is on (the input end): if slot 1 of the MMU is at the other end, tick **Slot 1 at the far end** in the "Spool lights" card on that printer's Printer tab.
 
 ## 7. Mounting
 
