@@ -1,0 +1,182 @@
+# MMU Spool Lights for Prusa Connect Local.
+#
+# A Go process without a browser part (yet). It follows every printer's MMU
+# and paints an LED strip in front of the spools through a WLED controller:
+# the slot in use in its colour, the other slots white.
+#
+# Install from a release folder (see README.md):
+#   prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.1.0 -from <release> -approve
+
+name: spoolglow
+title: MMU Spool Lights
+summary: Lights up the spool your MMU3 is printing from, on an LED strip driven by a WLED controller. Up to four printers.
+codeowner: Gilbert-1705
+kind: sink
+version: 0.1.0
+license: MIT
+contract_major: 1
+platforms:
+  - linux_amd64
+  - linux_arm64
+  - darwin_arm64
+  - darwin_amd64
+
+require:
+  # Built and tested against Prusa Connect Local 0.1.0-beta.3.
+  core: ">=0.1.0-beta.3"
+  core-device.list: "*"
+  core-device.get: "*"
+  core-bus.subscribe: "*"
+
+# observe: read the printers' state and follow their events. The module
+# never operates a printer.
+permissions:
+  - observe
+
+# The only connections outside Prusa Connect: the WLED controllers the
+# operator sets in printer_<n>_wled. The process refuses any address that is
+# not plain http on port 80 (internal/wled), follows no redirects and sends
+# nothing but the colours.
+egress:
+  - option: printer_1_wled
+    ports: [80]
+    from: process
+    why: Sets the colours of the LED strip in front of printer 1's spools.
+    sends: LED positions, colours and brightness to the WLED JSON API (POST /json/state). No print data.
+  - option: printer_2_wled
+    ports: [80]
+    from: process
+    why: Sets the colours of the LED strip in front of printer 2's spools.
+    sends: LED positions, colours and brightness to the WLED JSON API (POST /json/state). No print data.
+  - option: printer_3_wled
+    ports: [80]
+    from: process
+    why: Sets the colours of the LED strip in front of printer 3's spools.
+    sends: LED positions, colours and brightness to the WLED JSON API (POST /json/state). No print data.
+  - option: printer_4_wled
+    ports: [80]
+    from: process
+    why: Sets the colours of the LED strip in front of printer 4's spools.
+    sends: LED positions, colours and brightness to the WLED JSON API (POST /json/state). No print data.
+
+options:
+  - key: printer_1
+    type: string
+    default: ""
+    summary: Name or ID of printer 1, as Prusa Connect shows it. Empty leaves this entry unused.
+  - key: printer_1_wled
+    type: url
+    default: ""
+    summary: Address of the WLED controller for printer 1, for example http://wled-spools.local. Only http on port 80.
+  - key: printer_1_leds
+    type: int
+    default: "0"
+    summary: How many LEDs of the strip belong to printer 1, gaps included.
+  - key: printer_1_first
+    type: int
+    default: "0"
+    summary: Index of printer 1's first LED on the controller. 0 unless one controller drives the strips of two printers.
+  - key: printer_1_gap
+    type: int
+    default: "0"
+    summary: LEDs between two neighbouring spools of printer 1 that stay dark, for example behind a buffer.
+  - key: printer_1_reverse
+    type: bool
+    default: "false"
+    summary: On when slot 1 of printer 1 is at the far end of the strip, away from the controller.
+  - key: printer_2
+    type: string
+    default: ""
+    summary: Name or ID of printer 2, as Prusa Connect shows it. Empty leaves this entry unused.
+  - key: printer_2_wled
+    type: url
+    default: ""
+    summary: Address of the WLED controller for printer 2, for example http://wled-spools.local. Only http on port 80.
+  - key: printer_2_leds
+    type: int
+    default: "0"
+    summary: How many LEDs of the strip belong to printer 2, gaps included.
+  - key: printer_2_first
+    type: int
+    default: "0"
+    summary: Index of printer 2's first LED on the controller. 0 unless one controller drives the strips of two printers.
+  - key: printer_2_gap
+    type: int
+    default: "0"
+    summary: LEDs between two neighbouring spools of printer 2 that stay dark, for example behind a buffer.
+  - key: printer_2_reverse
+    type: bool
+    default: "false"
+    summary: On when slot 1 of printer 2 is at the far end of the strip, away from the controller.
+  - key: printer_3
+    type: string
+    default: ""
+    summary: Name or ID of printer 3, as Prusa Connect shows it. Empty leaves this entry unused.
+  - key: printer_3_wled
+    type: url
+    default: ""
+    summary: Address of the WLED controller for printer 3, for example http://wled-spools.local. Only http on port 80.
+  - key: printer_3_leds
+    type: int
+    default: "0"
+    summary: How many LEDs of the strip belong to printer 3, gaps included.
+  - key: printer_3_first
+    type: int
+    default: "0"
+    summary: Index of printer 3's first LED on the controller. 0 unless one controller drives the strips of two printers.
+  - key: printer_3_gap
+    type: int
+    default: "0"
+    summary: LEDs between two neighbouring spools of printer 3 that stay dark, for example behind a buffer.
+  - key: printer_3_reverse
+    type: bool
+    default: "false"
+    summary: On when slot 1 of printer 3 is at the far end of the strip, away from the controller.
+  - key: printer_4
+    type: string
+    default: ""
+    summary: Name or ID of printer 4, as Prusa Connect shows it. Empty leaves this entry unused.
+  - key: printer_4_wled
+    type: url
+    default: ""
+    summary: Address of the WLED controller for printer 4, for example http://wled-spools.local. Only http on port 80.
+  - key: printer_4_leds
+    type: int
+    default: "0"
+    summary: How many LEDs of the strip belong to printer 4, gaps included.
+  - key: printer_4_first
+    type: int
+    default: "0"
+    summary: Index of printer 4's first LED on the controller. 0 unless one controller drives the strips of two printers.
+  - key: printer_4_gap
+    type: int
+    default: "0"
+    summary: LEDs between two neighbouring spools of printer 4 that stay dark, for example behind a buffer.
+  - key: printer_4_reverse
+    type: bool
+    default: "false"
+    summary: On when slot 1 of printer 4 is at the far end of the strip, away from the controller.
+  - key: brightness
+    type: int
+    default: "128"
+    summary: Brightness of the strips, 1 to 255. The controller's own current limit still applies.
+  - key: idle_white
+    type: int
+    default: "40"
+    summary: How bright the spools that are not in use are lit white, 0 (off) to 255.
+  - key: white
+    type: string
+    default: channel
+    summary: "channel: the strip's own white LEDs (RGBW strips). mixed: white mixed from red, green and blue (RGB strips)."
+  - key: active_color
+    type: string
+    default: "#FF6A00"
+    summary: Colour of the spool in use, written #rrggbb.
+  - key: filament_color
+    type: bool
+    default: "true"
+    summary: Use the filament colour the printer reports for the slot in use instead of active_color, when it reports one.
+  - key: refresh
+    type: duration
+    default: 30s
+    summary: How often every strip is painted again (5s to 10m), so a controller that restarted shows the spools again.
