@@ -11,7 +11,7 @@
 
 name: spoolglow
 title: MMU Spool Lights
-summary: Lights up the spool your MMU3 is printing from on an LED strip driven by a WLED controller, pulses it during a filament change and shows when a print is done.
+summary: Lights up the spool your MMU3 is printing from on an LED strip driven by a WLED controller and shows when a print is done.
 codeowner: Gilbert-1705
 kind: sink
 version: 0.2.0
@@ -130,7 +130,7 @@ options:
   - key: idle_color
     type: string
     default: white
-    summary: Colour of the spools not in use, white or #rrggbb.
+    summary: "Colour of the spools not in use, white or #rrggbb."
   - key: idle_brightness
     type: int
     default: "40"
@@ -146,7 +146,7 @@ options:
   - key: active_color
     type: string
     default: "#FF6A00"
-    summary: Colour of the spool in use, written #rrggbb. It pulses while the MMU changes filament.
+    summary: "Colour of the spool in use, written #rrggbb. It pulses while the printer reports an MMU command (not for tool changes during a print)."
   - key: filament_color
     type: bool
     default: "true"
@@ -154,7 +154,7 @@ options:
   - key: finished_color
     type: string
     default: "#00CC44"
-    summary: Colour of the whole strip after a print has finished, until the printer leaves that state. #rrggbb, or off.
+    summary: "Colour of the whole strip after a print has finished, until the printer leaves that state. #rrggbb, or off."
   - key: refresh
     type: duration
     default: 30s

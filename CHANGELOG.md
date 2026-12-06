@@ -4,11 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+First public release.
+
 ### Added
-- 0.2.0 (not released): a "Spool lights" card on each printer's Printer tab that assigns the printer to a controller and cuts its strip into slots, with presets, a preview of the cut and a test button per slot, and an overview with the setup steps on the extension's settings page. Both show and change only printers the person may observe.
+- A "Spool lights" card on each printer's Printer tab that assigns the printer to a controller and cuts its strip into slots, with presets, a preview of the cut and a test button per slot, and an overview with the setup steps on the extension's settings page. Both show and change only printers the person may observe.
 - Up to eight controllers (`controller_1` … `controller_8`); any number of printers, several on one controller. The strips are kept in `printers.json` in the module's data directory.
-- During a filament change the slot that was loaded pulses. A hook is ready for the target slot once the printer reports it.
+- While the printer reports an MMU command, the slot that was loaded pulses. A hook is ready for the target slot once the printer reports it.
 - After a finished print the whole strip shows `finished_color` until the printer leaves that state (`off` turns it off).
+- A demo G-code for a CORE One with MMU3 (`docs/demo/`) that changes through all slots without heating or extruding, to try the strip without printing.
 - `idle_color` (white or a colour) and `idle_brightness`; with `follow_chamber` the idle slots dim with the CORE One's chamber light.
 
 ### Fixed (review of 6 December 2026)
@@ -19,7 +24,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - The security notes say what the 422 answer reveals about strips a person cannot see (SG-03).
 - Routes with a body take only `application/json` (SG-04).
 
+### Known limitations
+- Tool changes during a print do not pulse. The printer firmware sends `mmu_command_in_progress` only while an MMU dialog is shown on the printer (for example loading from the menu), and it reports the new slot only once the change is done, so the strip switches straight from the old slot to the new one.
+
 ### Changed
+- The option texts for `idle_color`, `active_color` and `finished_color` are quoted, so Prusa Connect Local no longer cuts them off at `#`.
 - The per-printer options `printer_<n>`, `printer_<n>_wled`, `_leds`, `_first`, `_gap` and `_reverse` are replaced by the controller options and the card on each printer. `idle_white` is now `idle_brightness`.
 
 ### Added in 0.1.0
