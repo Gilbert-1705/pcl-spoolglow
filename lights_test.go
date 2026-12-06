@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,12 +23,31 @@ type fakeSender struct {
 	// block holds every send to this endpoint until the channel closes.
 	block     string
 	unblocked chan struct{}
+
+	// inFlight and most count the sends that run at the same time.
+	inFlight, most map[string]int
 }
 
 func (f *fakeSender) Send(ctx context.Context, endpoint string, body []byte) error {
 	f.mu.Lock()
 	block, unblocked := f.block, f.unblocked
+
+	if f.inFlight == nil {
+		f.inFlight, f.most = map[string]int{}, map[string]int{}
+	}
+
+	f.inFlight[endpoint]++
+	f.most[endpoint] = max(f.most[endpoint], f.inFlight[endpoint])
 	f.mu.Unlock()
+
+	defer func() {
+		f.mu.Lock()
+		f.inFlight[endpoint]--
+		f.mu.Unlock()
+	}()
+
+	// Give a second request to the same controller the chance to overlap.
+	time.Sleep(time.Millisecond)
 
 	if endpoint == block && unblocked != nil {
 		select {
@@ -352,5 +372,69 @@ func TestAControllerThatHangsHoldsUpOnlyItsStrip(t *testing.T) {
 
 	if n := out.count(endpointA); n != 2 || !strings.Contains(out.last(endpointA), `4,6,[255,0,0,0]`) {
 		t.Fatalf("a1: %d sends, last %s", n, out.last(endpointA))
+	}
+}
+
+func TestOneRequestAtATimePerController(t *testing.T) {
+	out := &fakeSender{}
+	p := newPainter(checked(t), out, quiet())
+	out.settle = p.settle
+	p.assign(context.Background(), []store.Printer{
+		{DeviceID: "a1", Controller: 1, LEDs: 10},
+		{DeviceID: "a2", Controller: 1, LEDs: 10, First: 10},
+		{DeviceID: "a3", Controller: 1, LEDs: 10, First: 20},
+	})
+
+	for _, id := range []string{"a1", "a2", "a3"} {
+		p.show(context.Background(), id, spools{Chamber: -1, Active: 2})
+	}
+
+	if n := out.count(endpointA); n < 3 {
+		t.Fatalf("sent %d bodies, want at least 3", n)
+	}
+
+	out.mu.Lock()
+	defer out.mu.Unlock()
+
+	if out.most[endpointA] != 1 {
+		t.Fatalf("%d requests ran at once on one controller, want 1", out.most[endpointA])
+	}
+}
+
+func TestAChangedStripSwitchesItsOldLEDsOffFirst(t *testing.T) {
+	p, out := twoPrinters(t)
+
+	// a1 shrinks from 10 to 5 LEDs on the same controller.
+	p.assign(context.Background(), []store.Printer{
+		{DeviceID: "a1", Controller: 1, LEDs: 5},
+		{DeviceID: "b2", Controller: 2, LEDs: 5},
+	})
+
+	out.settle()
+	out.mu.Lock()
+	sent := slices.Clone(out.sent[endpointA])
+	others := len(out.sent[endpointB])
+	out.mu.Unlock()
+
+	if len(sent) != 2 || !strings.Contains(sent[0], `8,10,[0,0,0,0]`) || strings.Contains(sent[1], `8,10`) {
+		t.Fatalf("want the old 10 LEDs dark, then the new 5: %q", sent)
+	}
+
+	if others != 0 {
+		t.Fatalf("the unchanged strip b2 was painted again (%d sends)", others)
+	}
+
+	// a1 moves to controller 2 after b2: dark on controller 1, lit on 2.
+	p.assign(context.Background(), []store.Printer{
+		{DeviceID: "a1", Controller: 2, LEDs: 5, First: 5},
+		{DeviceID: "b2", Controller: 2, LEDs: 5},
+	})
+
+	if !strings.Contains(out.last(endpointA), `0,1,[0,0,0,0]`) || strings.Contains(out.last(endpointA), `[0,0,0,40]`) {
+		t.Fatalf("controller 1 still lights a1: %s", out.last(endpointA))
+	}
+
+	if !strings.Contains(out.last(endpointB), `5,6,`) {
+		t.Fatalf("a1 is not lit on controller 2: %s", out.last(endpointB))
 	}
 }

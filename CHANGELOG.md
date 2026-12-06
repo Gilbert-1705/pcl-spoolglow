@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed (review of 6 December 2026)
 - A strip whose controller option was emptied no longer blocks saving for everyone (SG-01). Strips of printers removed from Prusa Connect are counted on the overview and can be removed there.
 - A controller that does not answer no longer holds up other strips, the settings page or the printer card: colours are sent outside the painter's lock, one sender per strip (SG-02).
+- Several printers on one controller no longer send at the same time; each controller gets one request at a time, in order (R-01).
+- A strip that is moved to another controller or cut shorter switches its old LEDs off (R-02).
 - The security notes say what the 422 answer reveals about strips a person cannot see (SG-03).
 - Routes with a body take only `application/json` (SG-04).
 

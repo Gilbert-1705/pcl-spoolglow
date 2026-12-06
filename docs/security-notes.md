@@ -41,7 +41,8 @@ The browser part (`ui/`) is a card on each printer's Printer tab and an overview
 
 - One entry per controller: the options `controller_1` … `controller_8`, port 80, from the process.
 - `internal/wled.Endpoint` accepts only `http://<host>[:80][/]`. It refuses other schemes, other ports, user info, a path, a query, a fragment and opaque URLs. The request always goes to `http://<host>:80/json/state`.
-- Requests to the controllers are never sent while the painter holds its lock. Each strip has at most one sender at a time; a newer body replaces one that has not gone out. A controller that does not answer delays only its own strip, not other strips, the routes or the event stream.
+- Requests to the controllers are never sent while the painter holds its lock. Each controller has one sender that sends one request at a time, in order (WLED refuses a second JSON request while it handles one); a newer body for a strip replaces one that has not gone out. A controller that does not answer delays only its own strips, not other controllers, the routes or the event stream.
+- A strip that is removed, moved to another controller or cut differently has its old LEDs switched off; on the same controller that request goes out before the new colours.
 - The HTTP client (`internal/wled.NewClient`) follows no redirects, ignores proxy environment variables (a controller is in the local network), uses a 3-second timeout for dialling, headers and the whole request, and reads at most 64 KiB of an answer.
 - The body is built with `encoding/json` from numbers only: LED indices, colour channels 0–255 and the brightness. No printer name, file name or other print data leaves the server.
 - The addresses are set by the operator who installs the module. The module does not take addresses from printers, events or users; the browser part can only choose among the configured controllers by number.
