@@ -8,15 +8,17 @@ For reviewers of `pcl-spoolglow`. What the module can reach, what it sends, what
 - No `write_storage`. It never operates a printer.
 - `needs: data`: one file in the module's data directory (see below).
 
-## Routes and the settings page
+## Routes and the browser part
 
-The browser part (`ui/`) is a settings page. It talks only to the module's own routes (`openapi.json`):
+The browser part (`ui/`) is a card on each printer's Printer tab and an overview on the extension's settings page. It talks only to the module's own routes (`openapi.json`):
 
 | Route | What it does | Who |
 |---|---|---|
 | `GET /setup` | Numbers of the configured controllers, number of slots, the saved strips | strips of printers the person may observe |
 | `GET /printers` | Name, model, connection, MMU slot and strip status | printers the person may observe |
 | `PUT /printers` | Replaces the strips of the printers the person may observe | 403 if the body names any other printer |
+| `PUT /printers/{id}` | Sets the strip of one printer; the other strips stay | 403 for a printer the person may not observe |
+| `DELETE /printers/{id}` | Removes the strip of one printer; it goes dark | 403 for a printer the person may not observe |
 | `POST /test` | Lights one slot of a saved strip for five seconds | 403 for a printer the person may not observe |
 
 - Every printer is checked with `core-access.check` (`observe` on the device) for the person the host names as principal (`access.go`). A missing person, a missing device ID or a failing check denies (fail closed).
@@ -37,7 +39,7 @@ The browser part (`ui/`) is a settings page. It talks only to the module's own r
 - `internal/wled.Endpoint` accepts only `http://<host>[:80][/]`. It refuses other schemes, other ports, user info, a path, a query, a fragment and opaque URLs. The request always goes to `http://<host>:80/json/state`.
 - The HTTP client (`internal/wled.NewClient`) follows no redirects, ignores proxy environment variables (a controller is in the local network), uses a 3-second timeout for dialling, headers and the whole request, and reads at most 64 KiB of an answer.
 - The body is built with `encoding/json` from numbers only: LED indices, colour channels 0–255 and the brightness. No printer name, file name or other print data leaves the server.
-- The addresses are set by the operator who installs the module. The module does not take addresses from printers, events or users; the settings page can only choose among the configured controllers by number.
+- The addresses are set by the operator who installs the module. The module does not take addresses from printers, events or users; the browser part can only choose among the configured controllers by number.
 
 ## Inputs
 
@@ -53,4 +55,4 @@ The browser part (`ui/`) is a settings page. It talks only to the module's own r
 
 - WLED's JSON API has no authentication. Anyone in the local network can change the colours. The README asks operators to set WLED's settings PIN and OTA lock and to keep the controller out of untrusted networks.
 - Plain HTTP: colours travel unencrypted in the local network. They carry no sensitive data.
-- The settings page lets every person who may observe a printer change that printer's strip. Prusa Connect Local has no finer right for this in v0.1.0-beta.3.
+- The printer card lets every person who may observe a printer change that printer's strip. Prusa Connect Local has no finer right for this in v0.1.0-beta.3.

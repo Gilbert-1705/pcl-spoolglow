@@ -1,7 +1,6 @@
 {
   "_meta.language": "Deutsch",
   "settings.title": "Spulenbeleuchtung",
-  "settings.note": "Lege fest, welche Drucker einen LED-Streifen haben, an welchem Controller er hängt und wie er in die fünf Slots geteilt wird. Die Adressen der Controller stehen in den Optionen der Erweiterung (controller_1 bis controller_8).",
   "settings.reading": "Drucker werden gelesen …",
   "settings.readFailed": "Die Einstellungen konnten nicht gelesen werden: {error}",
   "settings.noController": "Noch kein Controller eingerichtet. Trage die Adresse deines WLED-Controllers unter Einstellungen → Erweiterungen → MMU Spool Lights ein (controller_1, zum Beispiel http://wled-spools.local).",
@@ -30,5 +29,14 @@
   "status.changing": "Filamentwechsel",
   "status.active": "Slot {slot} geladen",
   "status.unloaded": "Kein Filament geladen",
-  "status.unreachable": "Streifen nicht erreicht: {error}"
+  "status.unreachable": "Streifen nicht erreicht: {error}",
+  "card.hasStrip": "Dieser Drucker hat einen Spulen-Leuchtstreifen",
+  "card.removed": "Entfernt. Der Streifen geht aus.",
+  "card.noMmu": "Dieser Drucker meldet keine MMU. Der Streifen leuchtet, sobald er eine meldet.",
+  "card.notVisible": "Die Erweiterung kennt diesen Drucker noch nicht. Lade die Seite gleich neu.",
+  "howto.controllers": "Die Adresse jedes WLED-Controllers in den Optionen der Erweiterung eintragen (controller_1 bis controller_8).",
+  "howto.printer": "Auf dem Reiter „Printer“ jedes Druckers die Karte „Spool lights“ öffnen, Controller und Aufteilung in Slots wählen und speichern.",
+  "howto.test": "Dort mit den Testknöpfen jeden Slot leuchten lassen, um die Richtung zu prüfen.",
+  "overview.strip": "Controller {n} · {leds} LEDs",
+  "overview.noStrip": "Kein Streifen"
 }

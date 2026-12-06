@@ -87,10 +87,19 @@ export const readSetup = async (signal?: AbortSignal): Promise<Setup> =>
 export const readPrinters = async (signal?: AbortSignal): Promise<Printer[]> =>
   (await (await ask('/printers', { signal: signal ?? null })).json()) as Printer[];
 
-/** Replaces the strips of the printers this person may observe. */
-export const saveStrips = async (printers: Strip[]): Promise<Setup> =>
+/** Sets the strip of one printer. */
+export const saveStrip = async (strip: Strip): Promise<Setup> =>
   (await (
-    await ask('/printers', { method: 'PUT', body: JSON.stringify({ printers }) })
+    await ask(`/printers/${encodeURIComponent(strip.device_id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(strip),
+    })
+  ).json()) as Setup;
+
+/** Removes the strip of one printer; it goes dark. */
+export const removeStrip = async (deviceId: string): Promise<Setup> =>
+  (await (
+    await ask(`/printers/${encodeURIComponent(deviceId)}`, { method: 'DELETE' })
   ).json()) as Setup;
 
 /** Lights one slot of a saved strip for a few seconds. */

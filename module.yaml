@@ -2,8 +2,9 @@
 #
 # One module with both halves: the Go process (main.go), which follows every
 # printer's MMU and paints an LED strip in front of the spools through a WLED
-# controller, and the browser bundle in ui/, which adds a settings page to
-# assign printers to controllers and cut their strips into slots.
+# controller, and the browser bundle in ui/, which adds a card to each
+# printer's Printer tab to assign the printer to a controller and cut its
+# strip into slots, and an overview on the extension's settings page.
 #
 # Install from a release folder (see README.md):
 #   prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from <release> -approve
@@ -29,8 +30,8 @@ require:
   core-device.list: "*"
   core-device.get: "*"
   core-bus.subscribe: "*"
-  # The settings page shows, assigns and tests only printers the person may
-  # observe (access.go).
+  # The printer card and the overview show, assign and test only printers
+  # the person may observe (access.go).
   core-access.check: "*"
 
 # observe: read the printers' state and follow their events. The module
@@ -93,35 +94,35 @@ options:
   - key: controller_1
     type: url
     default: ""
-    summary: Address of WLED controller 1, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 1, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_2
     type: url
     default: ""
-    summary: Address of WLED controller 2, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 2, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_3
     type: url
     default: ""
-    summary: Address of WLED controller 3, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 3, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_4
     type: url
     default: ""
-    summary: Address of WLED controller 4, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 4, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_5
     type: url
     default: ""
-    summary: Address of WLED controller 5, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 5, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_6
     type: url
     default: ""
-    summary: Address of WLED controller 6, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 6, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_7
     type: url
     default: ""
-    summary: Address of WLED controller 7, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 7, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: controller_8
     type: url
     default: ""
-    summary: Address of WLED controller 8, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on the extension's settings page.
+    summary: Address of WLED controller 8, for example http://wled-spools.local. Only http on port 80. Empty leaves it unused. Printers are assigned to controllers on each printer's Printer tab.
   - key: brightness
     type: int
     default: "128"
@@ -163,6 +164,12 @@ ui:
   entry: ui/index.js
   library: ">=0.0.1 <1.0.0"
   contributes:
+    # Each printer's strip is set up on its Printer tab, under its Connection
+    # card, where the things to reach a printer are set up.
+    device_info_section:
+      - id: spool-lights
+        title: Spool lights
+    # How it is set up, and which printer hangs on which controller.
     settings:
       - id: strips
         title: Spool lights

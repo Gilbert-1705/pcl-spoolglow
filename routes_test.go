@@ -234,3 +234,60 @@ func TestLateServiceBeforeConfigure(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 }
+
+func TestPutOnePrinter(t *testing.T) {
+	s, _ := testService(t)
+
+	w := call(t, s, "ann", http.MethodPut, "/printers/a1", `{"controller":1,"leds":59,"first":0,"gap":1,"reverse":true}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+
+	all := s.store.Printers()
+	if len(all) != 2 {
+		t.Fatalf("store %+v", all)
+	}
+
+	for _, pr := range all {
+		if pr.DeviceID == "a1" && (pr.LEDs != 59 || pr.Gap != 1 || !pr.Reverse) {
+			t.Errorf("a1 not changed: %+v", pr)
+		}
+
+		if pr.DeviceID == "b2" && pr.LEDs != 5 {
+			t.Errorf("b2 changed: %+v", pr)
+		}
+	}
+
+	cases := map[string]struct {
+		path, body string
+		want       int
+	}{
+		"other printer":      {"/printers/b2", `{"controller":2,"leds":9}`, http.StatusForbidden},
+		"body names another": {"/printers/a1", `{"device_id":"b2","controller":1,"leds":9}`, http.StatusBadRequest},
+		"invalid layout":     {"/printers/a1", `{"controller":1,"leds":2}`, http.StatusUnprocessableEntity},
+		"unknown controller": {"/printers/a1", `{"controller":5,"leds":9}`, http.StatusUnprocessableEntity},
+	}
+
+	for name, tc := range cases {
+		if w := call(t, s, "ann", http.MethodPut, tc.path, tc.body); w.Code != tc.want {
+			t.Errorf("%s: status %d, want %d (%s)", name, w.Code, tc.want, w.Body)
+		}
+	}
+}
+
+func TestDeleteOnePrinter(t *testing.T) {
+	s, _ := testService(t)
+
+	if w := call(t, s, "ann", http.MethodDelete, "/printers/b2", ""); w.Code != http.StatusForbidden {
+		t.Fatalf("deleting another person's printer: status %d", w.Code)
+	}
+
+	if w := call(t, s, "ann", http.MethodDelete, "/printers/a1", ""); w.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", w.Code, w.Body)
+	}
+
+	all := s.store.Printers()
+	if len(all) != 1 || all[0].DeviceID != "b2" {
+		t.Fatalf("store %+v, want only b2", all)
+	}
+}

@@ -5,14 +5,14 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
-- 0.2.0 (not released): a settings page (Settings → Spool lights) that assigns printers to controllers and cuts their strips into slots, with presets, a preview of the cut and a test button per slot. It shows and changes only printers the person may observe.
+- 0.2.0 (not released): a "Spool lights" card on each printer's Printer tab that assigns the printer to a controller and cuts its strip into slots, with presets, a preview of the cut and a test button per slot, and an overview with the setup steps on the extension's settings page. Both show and change only printers the person may observe.
 - Up to eight controllers (`controller_1` … `controller_8`); any number of printers, several on one controller. The strips are kept in `printers.json` in the module's data directory.
 - During a filament change the slot that was loaded pulses. A hook is ready for the target slot once the printer reports it.
 - After a finished print the whole strip shows `finished_color` until the printer leaves that state (`off` turns it off).
 - `idle_color` (white or a colour) and `idle_brightness`; with `follow_chamber` the idle slots dim with the CORE One's chamber light.
 
 ### Changed
-- The per-printer options `printer_<n>`, `printer_<n>_wled`, `_leds`, `_first`, `_gap` and `_reverse` are replaced by the controller options and the settings page. `idle_white` is now `idle_brightness`.
+- The per-printer options `printer_<n>`, `printer_<n>_wled`, `_leds`, `_first`, `_gap` and `_reverse` are replaced by the controller options and the card on each printer. `idle_white` is now `idle_brightness`.
 
 ### Added in 0.1.0
 - Hardware guide (English and German): parts, sizing the strip, power, wiring, WLED setup, a test before mounting, mounting and troubleshooting.

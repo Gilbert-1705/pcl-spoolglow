@@ -122,23 +122,31 @@ func (s *service) routes() http.Handler {
 			}
 		}
 
-		if err := s.store.Replace(next, s.controllerSet); err != nil {
-			if errors.Is(err, store.ErrInvalid) {
-				writeError(w, http.StatusUnprocessableEntity, err.Error())
+		s.save(w, req, person, next)
+	})
 
-				return
-			}
+	// One printer's strip, from the card on that printer's page. The other
+	// strips stay as they are.
+	mux.HandleFunc("PUT /printers/{id}", func(w http.ResponseWriter, req *http.Request) {
+		id := req.PathValue("id")
 
-			writeError(w, http.StatusInternalServerError, "the settings could not be saved")
+		var body store.Printer
+		if !readJSON(w, req, &body) {
+			return
+		}
+
+		if body.DeviceID != "" && body.DeviceID != id {
+			writeError(w, http.StatusBadRequest, "the printer in the body is not the printer in the path")
 
 			return
 		}
 
-		// The strips are painted after the answer, so a slow controller
-		// does not hold the page.
-		go func(ctx context.Context) { s.painter.assign(ctx, s.store.Printers()) }(context.WithoutCancel(req.Context()))
+		body.DeviceID = id
+		s.changeOne(w, req, id, &body)
+	})
 
-		writeJSON(w, http.StatusOK, s.setupFor(req.Context(), person))
+	mux.HandleFunc("DELETE /printers/{id}", func(w http.ResponseWriter, req *http.Request) {
+		s.changeOne(w, req, req.PathValue("id"), nil)
 	})
 
 	mux.HandleFunc("POST /test", func(w http.ResponseWriter, req *http.Request) {
@@ -171,6 +179,56 @@ func (s *service) routes() http.Handler {
 	})
 
 	return mux
+}
+
+// changeOne sets or, with a nil strip, removes the strip of one printer the
+// person may observe, and answers like PUT /printers.
+func (s *service) changeOne(w http.ResponseWriter, req *http.Request, id string, strip *store.Printer) {
+	person := routesapi.PrincipalOf(req)
+
+	if !mayObserve(req.Context(), s.access, person, id) {
+		writeError(w, http.StatusForbidden, "you may not see this printer")
+
+		return
+	}
+
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
+	next := make([]store.Printer, 0, len(s.store.Printers())+1)
+	for _, pr := range s.store.Printers() {
+		if pr.DeviceID != id {
+			next = append(next, pr)
+		}
+	}
+
+	if strip != nil {
+		next = append(next, *strip)
+	}
+
+	s.save(w, req, person, next)
+}
+
+// save writes the strips, repaints them after the answer and answers with
+// the person's setup.
+func (s *service) save(w http.ResponseWriter, req *http.Request, person string, next []store.Printer) {
+	if err := s.store.Replace(next, s.controllerSet); err != nil {
+		if errors.Is(err, store.ErrInvalid) {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+
+			return
+		}
+
+		writeError(w, http.StatusInternalServerError, "the settings could not be saved")
+
+		return
+	}
+
+	// The strips are painted after the answer, so a slow controller does not
+	// hold the page.
+	go func(ctx context.Context) { s.painter.assign(ctx, s.store.Printers()) }(context.WithoutCancel(req.Context()))
+
+	writeJSON(w, http.StatusOK, s.setupFor(req.Context(), person))
 }
 
 // setupFor answers the controllers and the strips of the printers person may

@@ -1,7 +1,6 @@
 {
   "_meta.language": "English",
   "settings.title": "Spool lights",
-  "settings.note": "Choose which printers have an LED strip, on which controller it hangs and how it is cut into the five slots. The controllers' addresses are set in the extension's options (controller_1 to controller_8).",
   "settings.reading": "Reading the printers …",
   "settings.readFailed": "The settings could not be read: {error}",
   "settings.noController": "No controller is set up yet. Enter the address of your WLED controller under Settings → Extensions → MMU Spool Lights (controller_1, for example http://wled-spools.local).",
@@ -30,5 +29,14 @@
   "status.changing": "Changing filament",
   "status.active": "Slot {slot} loaded",
   "status.unloaded": "No filament loaded",
-  "status.unreachable": "Strip not reached: {error}"
+  "status.unreachable": "Strip not reached: {error}",
+  "card.hasStrip": "This printer has a spool light strip",
+  "card.removed": "Removed. The strip goes dark.",
+  "card.noMmu": "This printer reports no MMU. The strip lights up once it does.",
+  "card.notVisible": "This printer is not known to the extension yet. Reload the page in a moment.",
+  "howto.controllers": "Enter the address of each WLED controller in the extension's options (controller_1 to controller_8).",
+  "howto.printer": "On each printer's Printer tab, open the Spool lights card, choose the controller and how the strip is cut into slots, and save.",
+  "howto.test": "Light each slot with the test buttons there to check the direction.",
+  "overview.strip": "Controller {n} · {leds} LEDs",
+  "overview.noStrip": "No strip"
 }
