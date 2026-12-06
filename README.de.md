@@ -23,13 +23,16 @@ Die Erweiterung liest nur den Druckerzustand. Sie steuert keinen Drucker.
 
 ## WLED einrichten
 
+Die [Hardware-Anleitung](docs/hardware.de.md) führt Schritt für Schritt durch alles. Kurz:
+
+
 1. WLED auf den ESP32 flashen (zum Beispiel mit dem Web-Installer unter install.wled.me) und ins Netz bringen.
 2. **LED Preferences:** LED-Typ und Farbreihenfolge des Streifens, Anzahl der LEDs, Datenpin und eine Strombegrenzung passend zum Netzteil.
 3. Bei RGBW-Streifen **White management → Auto-calculate white channel auf „None“** stellen. In jedem anderen Modus berechnet WLED den Weiß-Kanal selbst und überschreibt das Weiß, das die Erweiterung schickt.
 4. **Ein Segment (Segment 0) über den ganzen Streifen** behalten. Die Erweiterung setzt LED-Bereiche innerhalb von Segment 0.
 5. Controller absichern: feste Adresse im Router, Einstellungs-PIN und OTA-Sperre (Config → Security & Updates), eigenes Passwort für den WLED-Hotspot (Config → WiFi Setup). Die WLED-API hat keine Anmeldung; jeder im Netz kann die Farben ändern.
 
-Hinweise zur Hardware: den Streifen aus dem Netzteil versorgen, nicht über den 5-V-Pin des ESP32; Masse von Netzteil, Streifen und ESP32 verbinden; einen Widerstand von etwa 220–470 Ω nah am Streifen in die Datenleitung setzen.
+Teile, Bemessung, Strom, Verkabelung, Test vor der Montage und Fehlersuche: siehe **[Hardware-Anleitung](docs/hardware.de.md)**.
 
 ## Installation
 

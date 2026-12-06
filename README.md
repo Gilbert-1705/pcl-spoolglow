@@ -23,13 +23,16 @@ The extension only reads printer state. It never operates a printer.
 
 ## Setting up WLED
 
+The [hardware guide](docs/hardware.md) walks through all of this step by step. In short:
+
+
 1. Flash WLED onto the ESP32 (for example with the web installer at install.wled.me) and connect it to your network.
 2. **LED Preferences:** LED type and colour order of your strip, the number of LEDs, the data pin, and a current limit that fits your power supply.
 3. For RGBW strips set **White management → Auto-calculate white channel to "None"**. In any other mode WLED computes the white channel itself and overwrites the white the extension sends.
 4. Keep **one segment (segment 0) that covers the whole strip**. The extension paints LED ranges inside segment 0.
 5. Protect the controller: give it a fixed address in your router, set a settings PIN and the OTA lock (Config → Security & Updates) and change the WLED access point password (Config → WiFi Setup). WLED's API has no login; anyone in your network can change the colours.
 
-Hardware notes: power the strip from the power supply, not from the ESP32's 5 V pin; connect the grounds of power supply, strip and ESP32; put a resistor of about 220–470 Ω into the data line close to the strip.
+Parts, sizing, power, wiring, a test before mounting and troubleshooting: see the **[hardware guide](docs/hardware.md)**.
 
 ## Installation
 
