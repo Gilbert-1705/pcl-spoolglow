@@ -2,15 +2,20 @@
 
 *English version: [README.md](README.md)*
 
-Eine Erweiterung für [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), den selbst betriebenen Prusa-Connect-Server. Sie zeigt an, von welcher Spule die MMU3 gerade druckt: Ein LED-Streifen vor den Spulen leuchtet am aktiven Slot farbig, an den übrigen Slots weiß. Den Streifen steuert ein [WLED](https://kno.wled.ge/)-Controller (zum Beispiel ein ESP32). Das Repository heißt `pcl-spoolglow`.
+Eine Erweiterung für [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), den selbst betriebenen Prusa-Connect-Server. Sie zeigt an, von welcher Spule die MMU3 gerade druckt: Ein LED-Streifen vor den Spulen leuchtet am aktiven Slot farbig, an den übrigen Slots weiß, pulsiert beim Filamentwechsel und wird grün, wenn ein Druck fertig ist. Den Streifen steuert ein [WLED](https://kno.wled.ge/)-Controller (zum Beispiel ein ESP32). Das Repository heißt `pcl-spoolglow`.
 
-Stand: **frühe Entwicklung (0.1.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**. Noch nicht am Drucker getestet.
+Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**. Streifen und Controller sind am Spulenhalter getestet; die Erweiterung selbst ist noch nicht in einem laufenden Prusa Connect Local getestet.
 
 ## Funktionsweise
 
-1. Die Erweiterung folgt allen Druckern über den Ereignisstrom von Prusa Connect Local. Der Drucker meldet, welcher MMU-Slot geladen ist; Prusa Connect Local hält das im Werkzeugbaum des Druckers.
-2. Wechselt der Slot, schickt die Erweiterung die neuen Farben an den WLED-Controller des Druckers: aktiver Slot in `active_color` (oder in der Filamentfarbe, die der Drucker meldet), übrige Slots weiß in Stärke `idle_white`, LEDs zwischen den Slots aus.
-3. Alle `refresh` werden alle Streifen neu gesetzt, damit ein neu gestarteter Controller wieder die Spulen zeigt.
+1. Die Erweiterung folgt allen Druckern über den Ereignisstrom von Prusa Connect Local. Der Drucker meldet, welcher MMU-Slot geladen ist, ob die MMU gerade Filament wechselt, seinen Zustand und seine Kammerbeleuchtung; Prusa Connect Local hält das im Zustand des Druckers.
+2. Ändert sich etwas, schickt die Erweiterung die neuen Farben an den WLED-Controller des Druckers:
+   - aktiver Slot in `active_color` (oder in der Filamentfarbe, die der Drucker meldet),
+   - übrige Slots in `idle_color` mit Stärke `idle_brightness`, bei eingeschaltetem `follow_chamber` mit der Kammerbeleuchtung gedimmt,
+   - LEDs zwischen den Slots aus.
+3. Während die MMU Filament wechselt, pulsiert der bisher geladene Slot. (Prusa Connect Local meldet nicht, zu welchem Slot die MMU wechselt; sobald es das tut, pulsiert dieser Slot.)
+4. Nach einem fertigen Druck leuchtet der ganze Streifen in `finished_color`, bis der Drucker diesen Zustand verlässt.
+5. Alle `refresh` werden alle Streifen neu gesetzt, damit ein neu gestarteter Controller wieder die Spulen zeigt.
 
 Die Erweiterung liest nur den Druckerzustand. Sie steuert keinen Drucker.
 
@@ -36,32 +41,44 @@ Teile, Bemessung, Strom, Verkabelung, Test vor der Montage und Fehlersuche: sieh
 
 ## Installation
 
-Die Erweiterung ist noch nicht veröffentlicht. Zum Ausprobieren einen Release-Ordner bauen und auf dem Server installieren:
+Die Erweiterung ist noch nicht veröffentlicht. Zum Ausprobieren einen Release-Ordner bauen und auf dem Server installieren (braucht Go 1.26, Node 22 und pnpm):
 
 ```bash
-make core       # holt den Quellbaum von Prusa Connect Local (Go-SDK) nach .core
+make core       # holt den Quellbaum von Prusa Connect Local nach .core und baut dessen UI-Bibliotheken
 make test
 make release    # baut release/spoolglow/ und release/spoolglow-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.1.0 -from release/spoolglow -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from release/spoolglow -approve
 ```
 
 ## Einstellungen
 
-Bis zu vier Drucker. Ein Eintrag mit leerem `printer_<n>` wird nicht genutzt. Die Beschreibungen in Prusa Connect sind englisch; die Bedeutung steht in der Tabelle der [englischen README](README.md#settings).
+Die Einrichtung hat zwei Schritte:
+
+1. **Optionen** (Einstellungen → Erweiterungen → MMU Spool Lights): die Adressen von bis zu acht WLED-Controllern und wie die Streifen aussehen.
+2. **Einstellungsseite** (Einstellungen → Spulenbeleuchtung): welcher Drucker einen Streifen hat, an welchem Controller, und wie der Streifen in Slots geteilt wird. Jeder Drucker, den du sehen darfst, bekommt eine Zeile mit:
+   - Controller, Anzahl LEDs, erste LED, Lücke zwischen den Slots, Slot 1 am fernen Ende;
+   - Vorlagen für die Streifen aus der Hardware-Anleitung (42 cm und 52 cm bei 144 LEDs/m);
+   - einer Vorschau, wie der Streifen geteilt wird;
+   - Testknöpfen, die einen Slot fünf Sekunden leuchten lassen.
+
+Mehrere Drucker können sich einen Controller teilen (mit unterschiedlicher erster LED). Über die acht Controller hinaus gibt es keine Grenze für Drucker.
+
+Die Beschreibungen der Optionen in Prusa Connect sind englisch; die Bedeutung steht in der Tabelle der [englischen README](README.md#options). Die Kammerbeleuchtung meldet Prusa Connect Local nur als Helligkeit in Prozent, ohne Farbe. `follow_chamber` übernimmt deshalb die Helligkeit; die Farbe bleibt `idle_color`.
 
 Die fünf Slots teilen sich die LEDs, die nach den Lücken übrig bleiben, so gleichmäßig wie möglich. Beispiel: 59 LEDs ohne Lücken ergeben Slots mit 12, 12, 12, 12 und 11 LEDs.
 
 ## Netz und Sicherheit
 
-- Die einzigen Verbindungen außerhalb von Prusa Connect sind HTTP-Anfragen an die WLED-Controller aus `printer_<n>_wled` (in `module.yaml` unter `egress` angegeben). Gesendet werden LED-Positionen, Farben und Helligkeit, keine Druckdaten.
+- Die einzigen Verbindungen außerhalb von Prusa Connect sind HTTP-Anfragen an die WLED-Controller aus `controller_1` … `controller_8` (in `module.yaml` unter `egress` angegeben). Gesendet werden LED-Positionen, Farben und Helligkeit, keine Druckdaten.
+- Die Einstellungsseite zeigt, ändert und testet nur Drucker, die du in Prusa Connect sehen darfst. Die Controller-Adressen zeigt sie nie.
 - Adressen mit anderem Schema, Port, Benutzer, Pfad oder Query werden abgelehnt. Weiterleitungen werden nicht verfolgt, Proxy-Einstellungen ignoriert, jede Anfrage bricht nach 3 Sekunden ab.
 - Details für Prüfer: [docs/security-notes.md](docs/security-notes.md). Schwachstellen melden: [SECURITY.md](SECURITY.md).
 
 ## Grenzen und Pläne
 
-- Die nächste Spule blinkt vor einem Wechsel noch nicht. Der Drucker meldet den nächsten Slot nicht; er muss aus dem G-Code gelesen werden.
-- Einstellungen sind vorerst einfache Optionen; geplant ist eine Einstellungsseite mit Vorlagen und Testknopf.
-- Höchstens vier Drucker, weil jede Controller-Adresse als eigener Egress-Eintrag angegeben ist.
+- Beim Filamentwechsel pulsiert der bisher geladene Slot, nicht der nächste: Weder der Drucker noch Prusa Connect Local melden den Ziel-Slot. Die Erweiterung ist darauf vorbereitet, ihn anzuzeigen, sobald er gemeldet wird.
+- Höchstens acht Controller, weil jede Controller-Adresse als eigener Egress-Eintrag angegeben ist. Ein Controller kann mehrere Drucker bedienen.
+- Geplant: Filamentdaten aus Spoolman.
 
 ## Lizenz
 

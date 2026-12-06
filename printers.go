@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,12 +36,56 @@ type subscribeFunc func(ctx context.Context, params busapi.SubscribeParams, onWi
 
 // spools is what the module needs to know about one printer's MMU.
 type spools struct {
+	// Fitted is true when the printer has an MMU (a head with a feeder).
+	Fitted bool
+	// Slots is how many slots the MMU reports, 0 when unknown.
+	Slots int
 	// Active is the loaded slot counted from 1, and 0 when none is loaded
 	// or the printer has no MMU.
 	Active int
 	// Color is the filament colour the printer reports for the active
 	// slot, #rrggbb or #rrggbbaa, and empty when it reports none.
 	Color string
+	// Busy is true while the MMU runs a command, such as a tool change.
+	Busy bool
+	// Target is the slot a running tool change goes to, counted from 1, and
+	// 0 when unknown. Prusa Connect Local 0.1.0-beta.3 does not report it;
+	// targetSlot is the one place to read it once a printer does.
+	Target int
+
+	// State is the printer's state word, such as PRINTING or FINISHED.
+	State string
+	// Chamber is the chamber light in percent, 0 to 100, and -1 when the
+	// printer does not report it.
+	Chamber int
+}
+
+// State paths the module reads besides the tool tree.
+const (
+	statePath   = "/state"
+	chamberPath = "/chamber/led_intensity"
+)
+
+// stateFinished is the state a printer reports after a print ended well,
+// until it is taken off the bed or a new print starts.
+const stateFinished = "FINISHED"
+
+// readPrinter reads everything the strip shows out of a printer's state.
+func readPrinter(state map[string]json.RawMessage) spools {
+	s := readSpools(connectorapi.ReadTools(state))
+	s.Chamber = -1
+
+	var word string
+	if json.Unmarshal(state[statePath], &word) == nil {
+		s.State = word
+	}
+
+	var percent float64
+	if json.Unmarshal(state[chamberPath], &percent) == nil && percent >= 0 && percent <= 100 {
+		s.Chamber = int(percent + 0.5)
+	}
+
+	return s
 }
 
 // readSpools reads the active MMU slot out of a printer's tool tree. The
@@ -50,6 +95,12 @@ func readSpools(tree connectorapi.ToolTree) spools {
 	for _, head := range tree.Heads() {
 		if !tree.Tools[head].HasFeeder() {
 			continue
+		}
+
+		feeder := tree.Tools[head].Feeder
+		base := spools{
+			Fitted: true, Slots: feeder.SlotCount,
+			Busy: feeder.MMUCommandInProgress != "", Target: targetSlot(tree, head),
 		}
 
 		for _, slot := range tree.Slots(head) {
@@ -62,19 +113,25 @@ func readSpools(tree connectorapi.ToolTree) spools {
 				continue
 			}
 
-			out := spools{Active: k + 1}
+			base.Active = k + 1
 			if tool := tree.Tools[slot]; tool != nil && tool.Reported != nil {
-				out.Color = tool.Reported.ColorRGBA
+				base.Color = tool.Reported.ColorRGBA
 			}
 
-			return out
+			return base
 		}
 
-		return spools{}
+		return base
 	}
 
 	return spools{}
 }
+
+// targetSlot answers the slot a running tool change goes to, and 0 when the
+// printer does not say. No printer reports it yet: the firmware sends only
+// the command letter of the running MMU command. When Prusa adds the target
+// to the feeder, read it here; the painter already lights it.
+func targetSlot(connectorapi.ToolTree, connectorapi.ToolID) int { return 0 }
 
 // follower keeps the state tree of every printer current and tells the
 // painter when the spools of one changed.
@@ -87,6 +144,31 @@ type follower struct {
 	mu       sync.Mutex
 	printers map[string]deviceapi.Device
 	cursor   string
+}
+
+// snapshot answers every printer the follower holds, with its spools.
+func (f *follower) snapshot() []printerInfo {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	out := make([]printerInfo, 0, len(f.printers))
+	for _, d := range f.printers {
+		out = append(out, printerInfo{
+			ID: d.ID, Name: d.Name, Model: d.Model, Connected: d.Connected,
+			Spools: readPrinter(d.State),
+		})
+	}
+
+	slices.SortFunc(out, func(a, b printerInfo) int { return strings.Compare(a.Name+a.ID, b.Name+b.ID) })
+
+	return out
+}
+
+// printerInfo is one printer as the settings page shows it.
+type printerInfo struct {
+	ID, Name, Model string
+	Connected       bool
+	Spools          spools
 }
 
 func newFollower(d devices, sub subscribeFunc, show func(context.Context, deviceapi.Device, spools), log *slog.Logger) *follower {
@@ -161,7 +243,7 @@ func (f *follower) reload(ctx context.Context) error {
 	f.mu.Unlock()
 
 	for _, d := range listed {
-		f.show(ctx, d, readSpools(connectorapi.ReadTools(d.State)))
+		f.show(ctx, d, readPrinter(d.State))
 	}
 
 	return nil
@@ -193,7 +275,7 @@ func (f *follower) window(ctx context.Context, w busapi.Window) error {
 		setPath(&d, path, value)
 		f.printers[id] = d
 
-		if isToolPath(path) {
+		if isWatchedPath(path) {
 			changed[id] = true
 		}
 	}
@@ -231,7 +313,7 @@ func (f *follower) window(ctx context.Context, w busapi.Window) error {
 		f.mu.Unlock()
 
 		if held {
-			f.show(ctx, d, readSpools(connectorapi.ReadTools(d.State)))
+			f.show(ctx, d, readPrinter(d.State))
 		}
 	}
 
@@ -240,10 +322,14 @@ func (f *follower) window(ctx context.Context, w busapi.Window) error {
 	return nil
 }
 
-// isToolPath reports whether a state path belongs to the tool tree, the only
-// part the module reads. Temperatures and fans of tools change every few
-// seconds and do not change which slot is active.
-func isToolPath(path string) bool {
+// isWatchedPath reports whether a state path changes what a strip shows:
+// the tool tree, the printer's state word and its chamber light.
+// Temperatures and fans of tools change every few seconds and do not.
+func isWatchedPath(path string) bool {
+	if path == statePath || path == chamberPath {
+		return true
+	}
+
 	_, member, ok := connectorapi.SplitToolPath(path)
 	if ok {
 		switch member {

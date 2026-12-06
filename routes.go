@@ -1,0 +1,248 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sync"
+
+	"github.com/prusa3d/prusa-connect/sdk/routesapi"
+
+	"github.com/gilbert-1705/pcl-spoolglow/internal/config"
+	"github.com/gilbert-1705/pcl-spoolglow/internal/store"
+)
+
+// maxBody bounds a request body. A full list of printers is a few kB.
+const maxBody = 64 << 10
+
+// service is what the routes work on.
+type service struct {
+	cfg      config.Checked
+	store    *store.Store
+	painter  *painter
+	follower interface{ snapshot() []printerInfo }
+	access   checker
+
+	// saving makes one PUT /printers read, merge and write at a time.
+	saving sync.Mutex
+}
+
+// controllerSet answers which controllers the options set.
+func (s *service) controllerSet(n int) bool {
+	_, ok := s.cfg.Endpoint(n)
+
+	return ok
+}
+
+// setup is GET /setup and the answer to PUT /printers.
+type setup struct {
+	// Controllers lists the numbers of the controllers set in the options.
+	// Their addresses stay with the operator's settings.
+	Controllers []int           `json:"controllers"`
+	Slots       int             `json:"slots"`
+	Printers    []store.Printer `json:"printers"`
+}
+
+// printerView is one printer as GET /printers answers it.
+type printerView struct {
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	Model     string       `json:"model,omitempty"`
+	Connected bool         `json:"connected"`
+	MMU       bool         `json:"mmu"`
+	Active    int          `json:"active"`
+	Busy      bool         `json:"busy"`
+	Strip     *stripStatus `json:"strip,omitempty"`
+}
+
+// routes is the module's HTTP surface under /api/v1/modules/<namespace>/.
+// The host takes view_resource on the module before a GET and
+// operate_resource before anything else. A person sees, assigns and tests
+// only printers they may observe.
+func (s *service) routes() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, s.setupFor(req.Context(), routesapi.PrincipalOf(req)))
+	})
+
+	mux.HandleFunc("GET /printers", func(w http.ResponseWriter, req *http.Request) {
+		person := routesapi.PrincipalOf(req)
+		out := []printerView{}
+
+		for _, pr := range s.follower.snapshot() {
+			if !mayObserve(req.Context(), s.access, person, pr.ID) {
+				continue
+			}
+
+			view := printerView{
+				ID: pr.ID, Name: pr.Name, Model: pr.Model, Connected: pr.Connected,
+				MMU: pr.Spools.Fitted, Active: pr.Spools.Active, Busy: pr.Spools.Busy,
+			}
+			if st, ok := s.painter.status(pr.ID); ok {
+				view.Strip = &st
+			}
+
+			out = append(out, view)
+		}
+
+		writeJSON(w, http.StatusOK, out)
+	})
+
+	mux.HandleFunc("PUT /printers", func(w http.ResponseWriter, req *http.Request) {
+		person := routesapi.PrincipalOf(req)
+
+		var body struct {
+			Printers []store.Printer `json:"printers"`
+		}
+		if !readJSON(w, req, &body) {
+			return
+		}
+
+		s.saving.Lock()
+		defer s.saving.Unlock()
+
+		// A person replaces the strips of the printers they may observe;
+		// the strips of every other printer stay as they are.
+		next := make([]store.Printer, 0, len(body.Printers))
+		for _, pr := range body.Printers {
+			if !mayObserve(req.Context(), s.access, person, pr.DeviceID) {
+				writeError(w, http.StatusForbidden, "you may not see one of these printers")
+
+				return
+			}
+
+			next = append(next, pr)
+		}
+
+		for _, pr := range s.store.Printers() {
+			if !mayObserve(req.Context(), s.access, person, pr.DeviceID) {
+				next = append(next, pr)
+			}
+		}
+
+		if err := s.store.Replace(next, s.controllerSet); err != nil {
+			if errors.Is(err, store.ErrInvalid) {
+				writeError(w, http.StatusUnprocessableEntity, err.Error())
+
+				return
+			}
+
+			writeError(w, http.StatusInternalServerError, "the settings could not be saved")
+
+			return
+		}
+
+		// The strips are painted after the answer, so a slow controller
+		// does not hold the page.
+		go func(ctx context.Context) { s.painter.assign(ctx, s.store.Printers()) }(context.WithoutCancel(req.Context()))
+
+		writeJSON(w, http.StatusOK, s.setupFor(req.Context(), person))
+	})
+
+	mux.HandleFunc("POST /test", func(w http.ResponseWriter, req *http.Request) {
+		var body struct {
+			DeviceID string `json:"device_id"`
+			Slot     int    `json:"slot"`
+		}
+		if !readJSON(w, req, &body) {
+			return
+		}
+
+		if !mayObserve(req.Context(), s.access, routesapi.PrincipalOf(req), body.DeviceID) {
+			writeError(w, http.StatusForbidden, "you may not see this printer")
+
+			return
+		}
+
+		switch err := s.painter.test(req.Context(), body.DeviceID, body.Slot); {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, errNotAssigned):
+			writeError(w, http.StatusNotFound, err.Error())
+		default:
+			writeError(w, http.StatusBadGateway, err.Error())
+		}
+	})
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "no such route")
+	})
+
+	return mux
+}
+
+// setupFor answers the controllers and the strips of the printers person may
+// observe.
+func (s *service) setupFor(ctx context.Context, person string) setup {
+	out := setup{Controllers: []int{}, Slots: store.Slots, Printers: []store.Printer{}}
+
+	for n := 1; n <= config.Controllers; n++ {
+		if s.controllerSet(n) {
+			out.Controllers = append(out.Controllers, n)
+		}
+	}
+
+	for _, pr := range s.store.Printers() {
+		if mayObserve(ctx, s.access, person, pr.DeviceID) {
+			out.Printers = append(out.Printers, pr)
+		}
+	}
+
+	return out
+}
+
+// readJSON reads a bounded JSON body that holds nothing it does not know,
+// and answers 400 otherwise.
+func readJSON(w http.ResponseWriter, req *http.Request, into any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxBody))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(into); err != nil {
+		writeError(w, http.StatusBadRequest, "the request is not valid JSON for this route")
+
+		return false
+	}
+
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+// lateService answers the routes once configure has built the service, and
+// 503 before that.
+type lateService struct {
+	mu      sync.Mutex
+	handler http.Handler
+}
+
+func (l *lateService) set(s *service) {
+	l.mu.Lock()
+	l.handler = s.routes()
+	l.mu.Unlock()
+}
+
+func (l *lateService) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	l.mu.Lock()
+	h := l.handler
+	l.mu.Unlock()
+
+	if h == nil {
+		writeError(w, http.StatusServiceUnavailable, "the extension is starting")
+
+		return
+	}
+
+	h.ServeHTTP(w, req)
+}

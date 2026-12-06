@@ -3,6 +3,7 @@
 # `prusa-connect module add -from <folder>` expects it:
 #
 #   release/spoolglow/module.yaml
+#   release/spoolglow/ui/index.js (+ ui/locales)
 #   release/spoolglow/spoolglow_<os>_<arch>   one per platform in module.yaml
 #   release/spoolglow/checksums.txt
 #
@@ -23,9 +24,14 @@ echo "==> $NAME $VERSION"
 echo "    Go tests"
 (cd "$ROOT" && go vet ./... && go test -count=1 ./...)
 
+echo "    browser part"
+mkdir -p "$ROOT/release"
+(cd "$ROOT/ui" && CI=true pnpm install && pnpm run check && pnpm run build) > "$ROOT/release/.ui.log" 2>&1 ||
+	{ cat "$ROOT/release/.ui.log"; exit 1; }
+
 rm -rf "$OUT"
 mkdir -p "$OUT"
-cp "$ROOT/module.yaml" "$OUT/"
+cp -R "$ROOT/ui/dist/." "$OUT/"
 
 for platform in $PLATFORMS; do
 	os=${platform%_*}

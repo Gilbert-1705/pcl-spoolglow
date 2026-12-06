@@ -134,3 +134,22 @@ func TestSendErrorHidesAddress(t *testing.T) {
 		t.Fatalf("the error repeats the address: %v", err)
 	}
 }
+
+func TestDimActiveSlot(t *testing.T) {
+	plan, _ := layout.Strip{LEDs: 10, Slots: 5}.Cut()
+
+	body, _ := Body(Scene{Plan: plan, Active: 1, ActiveColor: Color{255, 128, 0, 0}, Dim: true}, 100)
+	if !strings.Contains(string(body), `0,2,[64,32,0,0]`) {
+		t.Fatalf("slot 1 is not dimmed to a quarter: %s", body)
+	}
+}
+
+func TestScaled(t *testing.T) {
+	if got := (Color{255, 100, 0, 200}).Scaled(255); got != (Color{255, 100, 0, 200}) {
+		t.Errorf("full scale changed the colour: %v", got)
+	}
+
+	if got := (Color{255, 100, 0, 200}).Scaled(0); got != Off {
+		t.Errorf("zero scale is not off: %v", got)
+	}
+}

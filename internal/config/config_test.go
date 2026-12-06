@@ -11,46 +11,56 @@ import (
 // defaults are the values module.yaml gives every option.
 func defaults() Settings {
 	return Settings{
-		Brightness: 128, IdleWhite: 40, White: WhiteChannel,
-		ActiveColor: "#FF6A00", FilamentColor: true, Refresh: "30s",
+		Brightness: 128, IdleColor: IdleWhite, IdleBrightness: 40, White: WhiteChannel,
+		FollowChamber: true, ActiveColor: "#FF6A00", FilamentColor: true,
+		FinishedColor: "#00CC44", Refresh: "30s",
 	}
 }
 
-func TestNoPrinterIsValid(t *testing.T) {
+func TestDefaultsAreValid(t *testing.T) {
 	got, err := defaults().Check()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if len(got.Bindings) != 0 {
-		t.Fatalf("bindings %v, want none", got.Bindings)
+	for n := 1; n <= Controllers; n++ {
+		if _, ok := got.Endpoint(n); ok {
+			t.Errorf("controller %d is set without an address", n)
+		}
 	}
 
 	want := Look{
-		Brightness: 128, Idle: wled.Color{0, 0, 0, 40}, Gap: wled.Off,
-		Active: wled.Color{255, 106, 0, 0}, FilamentColor: true, Refresh: 30 * time.Second,
+		Brightness: 128, Idle: wled.Color{0, 0, 0, 40}, Gap: wled.Off, FollowChamber: true,
+		Active: wled.Color{255, 106, 0, 0}, FilamentColor: true,
+		Finished: wled.Color{0, 0xCC, 0x44, 0}, FinishedOn: true, Refresh: 30 * time.Second,
 	}
 	if got.Look != want {
 		t.Fatalf("look %+v, want %+v", got.Look, want)
 	}
 }
 
-func TestTwoPrintersOnOneController(t *testing.T) {
+func TestControllers(t *testing.T) {
 	s := defaults()
-	s.Printer1, s.Printer1WLED, s.Printer1LEDs = "Printer A", "http://wled.example", 59
-	s.Printer3, s.Printer3WLED, s.Printer3LEDs, s.Printer3First, s.Printer3Gap = "Printer B", "http://wled.example", 75, 59, 3
+	s.Controller1 = "http://wled-a.example"
+	s.Controller8 = "http://wled-b.example:80/"
 
 	got, err := s.Check()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if len(got.Bindings) != 2 || got.Bindings[0].Printer != "Printer A" || got.Bindings[1].Printer != "Printer B" {
-		t.Fatalf("bindings %+v", got.Bindings)
+	if e, ok := got.Endpoint(1); !ok || e != "http://wled-a.example:80/json/state" {
+		t.Errorf("controller 1 is %q, %v", e, ok)
 	}
 
-	if got.Bindings[1].Plan.Slots[0].Start != 59 {
-		t.Fatalf("printer B starts at LED %d, want 59", got.Bindings[1].Plan.Slots[0].Start)
+	if e, ok := got.Endpoint(8); !ok || e != "http://wled-b.example:80/json/state" {
+		t.Errorf("controller 8 is %q, %v", e, ok)
+	}
+
+	for _, n := range []int{0, 2, 9} {
+		if _, ok := got.Endpoint(n); ok {
+			t.Errorf("controller %d answers", n)
+		}
 	}
 }
 
@@ -72,28 +82,16 @@ func TestCheckRefuses(t *testing.T) {
 	cases := map[string]func(*Settings){
 		"brightness 0":       func(s *Settings) { s.Brightness = 0 },
 		"brightness 256":     func(s *Settings) { s.Brightness = 256 },
-		"idle white 300":     func(s *Settings) { s.IdleWhite = 300 },
+		"idle level 300":     func(s *Settings) { s.IdleBrightness = 300 },
+		"bad idle colour":    func(s *Settings) { s.IdleColor = "blue" },
+		"bad finished":       func(s *Settings) { s.FinishedColor = "green" },
 		"unknown white":      func(s *Settings) { s.White = "warm" },
 		"bad colour":         func(s *Settings) { s.ActiveColor = "orange" },
 		"refresh too short":  func(s *Settings) { s.Refresh = "1s" },
 		"refresh not a time": func(s *Settings) { s.Refresh = "often" },
-		"printer without address": func(s *Settings) {
-			s.Printer1, s.Printer1LEDs = "A", 59
-		},
-		"printer without LEDs": func(s *Settings) {
-			s.Printer1, s.Printer1WLED = "A", "http://wled.example"
-		},
-		"https address": func(s *Settings) {
-			s.Printer1, s.Printer1WLED, s.Printer1LEDs = "A", "https://wled.example", 59
-		},
-		"same printer twice": func(s *Settings) {
-			s.Printer1, s.Printer1WLED, s.Printer1LEDs = "A", "http://one.example", 59
-			s.Printer2, s.Printer2WLED, s.Printer2LEDs = " a ", "http://two.example", 59
-		},
-		"overlapping LEDs": func(s *Settings) {
-			s.Printer1, s.Printer1WLED, s.Printer1LEDs = "A", "http://wled.example", 59
-			s.Printer2, s.Printer2WLED, s.Printer2LEDs, s.Printer2First = "B", "http://wled.example:80/", 75, 58
-		},
+		"https controller":   func(s *Settings) { s.Controller2 = "https://wled.example" },
+		"controller port":    func(s *Settings) { s.Controller3 = "http://wled.example:8080" },
+		"controller user":    func(s *Settings) { s.Controller4 = "http://user:pass@wled.example" },
 	}
 
 	for name, change := range cases {
@@ -106,12 +104,21 @@ func TestCheckRefuses(t *testing.T) {
 	}
 }
 
-func TestUnusedEntryIsIgnored(t *testing.T) {
+func TestIdleColourAndFinishedOff(t *testing.T) {
 	s := defaults()
-	s.Printer2WLED, s.Printer2LEDs = "not even an address", -5
+	s.IdleColor, s.IdleBrightness, s.FinishedColor = "#FF8000", 128, FinishedOff
 
-	if _, err := s.Check(); err != nil {
-		t.Fatalf("an entry without a printer name was checked: %v", err)
+	got, err := s.Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Look.Idle != (wled.Color{128, 64, 0, 0}) {
+		t.Errorf("idle %v, want the colour at half brightness", got.Look.Idle)
+	}
+
+	if got.Look.FinishedOn {
+		t.Error("finished_color off still shows a colour")
 	}
 }
 
