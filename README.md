@@ -2,7 +2,7 @@
 
 *Deutsche Fassung: [README.de.md](README.de.md)*
 
-An extension for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), the self-hosted Prusa Connect server. It lights up the spool your MMU3 is printing from: an LED strip in front of the spools shows the slot in use in colour and the other slots in white, pulses during a filament change and turns green when a print is done. The strip is driven by a [WLED](https://kno.wled.ge/) controller (for example an ESP32). The repository is `pcl-spoolglow`.
+An extension for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), the self-hosted Prusa Connect server. It lights up the spool your MMU3 is printing from: an LED strip in front of the spools shows the slot in use in colour and the other slots in white, and turns green when a print is done. The strip is driven by a [WLED](https://kno.wled.ge/) controller (for example an ESP32). The repository is `pcl-spoolglow`.
 
 Status: **early development (0.2.0, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3**. The strip and controller are tested on a printer's spool holder; the extension itself is not yet tested on a running Prusa Connect Local.
 
@@ -13,7 +13,7 @@ Status: **early development (0.2.0, not released)**. Built against Prusa Connect
    - the slot in use in `active_color` (or the filament colour the printer reports),
    - the other slots in `idle_color` at `idle_brightness`, dimmed with the chamber light when `follow_chamber` is on,
    - the LEDs between slots off.
-3. While the MMU changes filament, the slot that was loaded pulses. (Prusa Connect Local does not report the slot the MMU is going to; once it does, that slot pulses instead.)
+3. While the printer reports that the MMU is running a command, the slot that was loaded pulses. Current firmware reports this only while an MMU dialog is open on the printer (for example loading or ejecting from the menu), not for tool changes during a print; there the strip switches straight from the old slot to the new one.
 4. After a print has finished, the whole strip shows `finished_color` until the printer leaves that state.
 5. Every `refresh` all strips are painted again, so a controller that restarted shows the spools again.
 
@@ -41,7 +41,7 @@ Parts, sizing, power, wiring, a test before mounting and troubleshooting: see th
 
 ## Installation
 
-The extension is not released yet. To try it, build a release folder and install it on the server (needs Go 1.26, Node 22 and pnpm):
+Once the extension is published on the Prusa Plugin Marketplace, install it in Prusa Connect Local under **Settings → Extensions**. Until then, or to try a change, build a release folder and install it on the server (needs Go 1.26, Node 22 and pnpm):
 
 ```bash
 make core       # fetches the Prusa Connect Local source tree into .core and builds its UI libraries
@@ -49,6 +49,8 @@ make test
 make release    # builds release/spoolglow/ and release/spoolglow-<version>.tar.gz
 prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from release/spoolglow -approve
 ```
+
+Releases are built and published by the Prusa Plugin Marketplace builder from a GitHub release tagged `v<version>` (`.github/workflows/release.yml`). Every pull request runs the same builder as a dry run (`.github/workflows/release-check.yml`), which builds and checks everything but uploads nothing. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Settings
 
@@ -75,7 +77,7 @@ Several printers can share one controller (with different first LEDs), and there
 | `idle_brightness` | 40 | How bright the spools not in use are lit, 0 (off) to 255. |
 | `white` | `channel` | `channel`: the strip's own white LEDs (RGBW). `mixed`: white from red, green and blue (RGB). |
 | `follow_chamber` | true | Dim the spools not in use with the printer's chamber light (CORE One), when the printer reports it. The spool in use stays lit. |
-| `active_color` | `#FF6A00` | Colour of the spool in use. It pulses during a filament change. |
+| `active_color` | `#FF6A00` | Colour of the spool in use. It pulses while the printer reports an MMU command. |
 | `filament_color` | true | Use the filament colour the printer reports for the slot in use, when it reports one. |
 | `finished_color` | `#00CC44` | Colour of the whole strip after a print has finished. `off` keeps the normal view. |
 | `refresh` | 30s | How often every strip is painted again (5 s to 10 min). |
@@ -83,6 +85,10 @@ Several printers can share one controller (with different first LEDs), and there
 The five slots share the LEDs that are left after the gaps as evenly as possible. Example: 59 LEDs without gaps give slots of 12, 12, 12, 12 and 11 LEDs.
 
 The chamber light has no colour Prusa Connect Local reports, only its brightness in percent. `follow_chamber` therefore takes over the brightness; the colour stays `idle_color`.
+
+## Trying it without printing
+
+[docs/demo/spoolglow-demo-mmu3-coreone.gcode](docs/demo/spoolglow-demo-mmu3-coreone.gcode) is a short G-code for a CORE One with MMU3. It changes through all five slots and unloads again, without heating, moving an axis or extruding through the nozzle, so you can watch the strip follow the slots and show the finished colour. Before you start, fill all five slots and unload the nozzle from the printer menu. The file explains each step.
 
 ## Network and security
 
@@ -93,7 +99,7 @@ The chamber light has no colour Prusa Connect Local reports, only its brightness
 
 ## Limitations and plans
 
-- During a filament change the slot that was loaded pulses, not the one that comes next: neither the printer nor Prusa Connect Local reports the target slot. The extension is prepared to show it once it is reported.
+- Tool changes during a print do not pulse: the printer firmware (checked against Prusa-Firmware-Buddy, December 2026) sends `mmu_command_in_progress` only while an MMU dialog is shown, and it reports the new slot only once the change is done. The target slot is not reported at all. The extension is prepared for both and shows them once the printer reports them.
 - At most eight controllers, because every controller address is declared as its own egress entry. One controller can serve several printers.
 - Planned: filament data from Spoolman.
 

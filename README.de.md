@@ -2,7 +2,7 @@
 
 *English version: [README.md](README.md)*
 
-Eine Erweiterung für [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), den selbst betriebenen Prusa-Connect-Server. Sie zeigt an, von welcher Spule die MMU3 gerade druckt: Ein LED-Streifen vor den Spulen leuchtet am aktiven Slot farbig, an den übrigen Slots weiß, pulsiert beim Filamentwechsel und wird grün, wenn ein Druck fertig ist. Den Streifen steuert ein [WLED](https://kno.wled.ge/)-Controller (zum Beispiel ein ESP32). Das Repository heißt `pcl-spoolglow`.
+Eine Erweiterung für [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), den selbst betriebenen Prusa-Connect-Server. Sie zeigt an, von welcher Spule die MMU3 gerade druckt: Ein LED-Streifen vor den Spulen leuchtet am aktiven Slot farbig, an den übrigen Slots weiß und wird grün, wenn ein Druck fertig ist. Den Streifen steuert ein [WLED](https://kno.wled.ge/)-Controller (zum Beispiel ein ESP32). Das Repository heißt `pcl-spoolglow`.
 
 Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**. Streifen und Controller sind am Spulenhalter getestet; die Erweiterung selbst ist noch nicht in einem laufenden Prusa Connect Local getestet.
 
@@ -13,7 +13,7 @@ Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa
    - aktiver Slot in `active_color` (oder in der Filamentfarbe, die der Drucker meldet),
    - übrige Slots in `idle_color` mit Stärke `idle_brightness`, bei eingeschaltetem `follow_chamber` mit der Kammerbeleuchtung gedimmt,
    - LEDs zwischen den Slots aus.
-3. Während die MMU Filament wechselt, pulsiert der bisher geladene Slot. (Prusa Connect Local meldet nicht, zu welchem Slot die MMU wechselt; sobald es das tut, pulsiert dieser Slot.)
+3. Solange der Drucker meldet, dass die MMU einen Befehl ausführt, pulsiert der bisher geladene Slot. Die aktuelle Firmware meldet das nur, solange am Drucker ein MMU-Dialog offen ist (zum Beispiel Laden oder Auswerfen über das Menü), nicht bei Werkzeugwechseln im Druck; dort springt der Streifen direkt vom alten auf den neuen Slot.
 4. Nach einem fertigen Druck leuchtet der ganze Streifen in `finished_color`, bis der Drucker diesen Zustand verlässt.
 5. Alle `refresh` werden alle Streifen neu gesetzt, damit ein neu gestarteter Controller wieder die Spulen zeigt.
 
@@ -41,7 +41,7 @@ Teile, Bemessung, Strom, Verkabelung, Test vor der Montage und Fehlersuche: sieh
 
 ## Installation
 
-Die Erweiterung ist noch nicht veröffentlicht. Zum Ausprobieren einen Release-Ordner bauen und auf dem Server installieren (braucht Go 1.26, Node 22 und pnpm):
+Sobald die Erweiterung im Prusa Plugin Marketplace veröffentlicht ist, wird sie in Prusa Connect Local unter **Einstellungen → Erweiterungen** installiert. Bis dahin, oder um eine Änderung auszuprobieren, einen Release-Ordner bauen und auf dem Server installieren (braucht Go 1.26, Node 22 und pnpm):
 
 ```bash
 make core       # holt den Quellbaum von Prusa Connect Local nach .core und baut dessen UI-Bibliotheken
@@ -49,6 +49,8 @@ make test
 make release    # baut release/spoolglow/ und release/spoolglow-<version>.tar.gz
 prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from release/spoolglow -approve
 ```
+
+Releases baut und veröffentlicht der Builder des Prusa Plugin Marketplace aus einem GitHub-Release mit dem Tag `v<version>` (`.github/workflows/release.yml`). Jeder Pull Request lässt denselben Builder als Probelauf laufen (`.github/workflows/release-check.yml`): Er baut und prüft alles, lädt aber nichts hoch. Änderungen stehen im [CHANGELOG.md](CHANGELOG.md).
 
 ## Einstellungen
 
@@ -69,6 +71,10 @@ Die Beschreibungen der Optionen in Prusa Connect sind englisch; die Bedeutung st
 
 Die fünf Slots teilen sich die LEDs, die nach den Lücken übrig bleiben, so gleichmäßig wie möglich. Beispiel: 59 LEDs ohne Lücken ergeben Slots mit 12, 12, 12, 12 und 11 LEDs.
 
+## Ohne Druck ausprobieren
+
+[docs/demo/spoolglow-demo-mmu3-coreone.gcode](docs/demo/spoolglow-demo-mmu3-coreone.gcode) ist ein kurzer G-Code für einen CORE One mit MMU3. Er wechselt durch alle fünf Slots und entlädt wieder, ohne zu heizen, eine Achse zu bewegen oder durch die Düse zu extrudieren. So sieht man, wie der Streifen den Slots folgt und am Ende die Fertig-Farbe zeigt. Vorher alle fünf Slots bestücken und die Düse über das Druckermenü entladen. Die Datei erklärt jeden Schritt (auf Englisch).
+
 ## Netz und Sicherheit
 
 - Die einzigen Verbindungen außerhalb von Prusa Connect sind HTTP-Anfragen an die WLED-Controller aus `controller_1` … `controller_8` (in `module.yaml` unter `egress` angegeben). Gesendet werden LED-Positionen, Farben und Helligkeit, keine Druckdaten.
@@ -78,7 +84,7 @@ Die fünf Slots teilen sich die LEDs, die nach den Lücken übrig bleiben, so gl
 
 ## Grenzen und Pläne
 
-- Beim Filamentwechsel pulsiert der bisher geladene Slot, nicht der nächste: Weder der Drucker noch Prusa Connect Local melden den Ziel-Slot. Die Erweiterung ist darauf vorbereitet, ihn anzuzeigen, sobald er gemeldet wird.
+- Werkzeugwechsel im Druck pulsieren nicht: Die Drucker-Firmware (geprüft an Prusa-Firmware-Buddy, Dezember 2026) schickt `mmu_command_in_progress` nur, solange ein MMU-Dialog angezeigt wird, und meldet den neuen Slot erst, wenn der Wechsel fertig ist. Den Ziel-Slot meldet sie gar nicht. Die Erweiterung ist auf beides vorbereitet und zeigt es, sobald der Drucker es meldet.
 - Höchstens acht Controller, weil jede Controller-Adresse als eigener Egress-Eintrag angegeben ist. Ein Controller kann mehrere Drucker bedienen.
 - Geplant: Filamentdaten aus Spoolman.
 
