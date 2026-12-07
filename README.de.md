@@ -4,7 +4,7 @@
 
 Eine Erweiterung für [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), den selbst betriebenen Prusa-Connect-Server. Sie zeigt an, von welcher Spule die MMU3 gerade druckt: Ein LED-Streifen vor den Spulen leuchtet am aktiven Slot farbig, an den übrigen Slots weiß und wird grün, wenn ein Druck fertig ist. Den Streifen steuert ein [WLED](https://kno.wled.ge/)-Controller (zum Beispiel ein ESP32). Das Repository heißt `pcl-spoolglow`.
 
-Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**. Streifen und Controller sind am Spulenhalter getestet; die Erweiterung selbst ist noch nicht in einem laufenden Prusa Connect Local getestet.
+Stand: **früh (0.2.1, Vorabversion)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**. Getestet an einem CORE One mit MMU3 und einem WLED-Controller.
 
 ## Funktionsweise
 
@@ -47,7 +47,7 @@ Sobald die Erweiterung im Prusa Plugin Marketplace veröffentlicht ist, wird sie
 make core       # holt den Quellbaum von Prusa Connect Local nach .core und baut dessen UI-Bibliotheken
 make test
 make release    # baut release/spoolglow/ und release/spoolglow-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from release/spoolglow -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.1 -from release/spoolglow -approve
 ```
 
 Releases baut und veröffentlicht der Builder des Prusa Plugin Marketplace aus einem GitHub-Release mit dem Tag `v<version>` (`.github/workflows/release.yml`). Jeder Pull Request lässt denselben Builder als Probelauf laufen (`.github/workflows/release-check.yml`): Er baut und prüft alles, lädt aber nichts hoch. Änderungen stehen im [CHANGELOG.md](CHANGELOG.md).

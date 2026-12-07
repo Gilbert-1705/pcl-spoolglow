@@ -19,7 +19,7 @@ The browser part (`ui/`) is a card on each printer's Printer tab and an overview
 | `PUT /printers` | Replaces the strips of the printers the person may observe | 403 if the body names any other printer |
 | `PUT /printers/{id}` | Sets the strip of one printer; the other strips stay | 403 for a printer the person may not observe |
 | `DELETE /printers/{id}` | Removes the strip of one printer; it goes dark | 403 for a printer the person may not observe |
-| `DELETE /orphans` | Removes the strips of printers removed from Prusa Connect | any person the host lets use the module; strips of existing printers stay |
+| `DELETE /orphans` | Removes the strips of printers removed from Prusa Connect | any person the host lets use the module (a request without a person is refused with 403); strips of existing printers stay |
 | `POST /test` | Lights one slot of a saved strip for five seconds | 403 for a printer the person may not observe |
 
 - Every printer is checked with `core-access.check` (`observe` on the device) for the person the host names as principal (`access.go`). A missing person, a missing device ID or a failing check denies (fail closed).

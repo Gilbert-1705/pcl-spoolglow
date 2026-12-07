@@ -2,6 +2,7 @@ package layout
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"testing"
 )
@@ -77,14 +78,18 @@ func TestCutReverse(t *testing.T) {
 
 func TestCheckRefuses(t *testing.T) {
 	for name, s := range map[string]Strip{
-		"no slots":          {LEDs: 60, Slots: 0},
-		"too many slots":    {LEDs: 60, Slots: MaxSlots + 1},
-		"no LEDs":           {LEDs: 0, Slots: 5},
-		"too many LEDs":     {LEDs: MaxLEDs + 1, Slots: 5},
-		"negative first":    {LEDs: 60, First: -1, Slots: 5},
-		"first too far":     {LEDs: 60, First: MaxFirst + 1, Slots: 5},
-		"negative gap":      {LEDs: 60, Gap: -1, Slots: 5},
-		"gaps eat the LEDs": {LEDs: 10, Gap: 2, Slots: 5},
+		"no slots":       {LEDs: 60, Slots: 0},
+		"too many slots": {LEDs: 60, Slots: MaxSlots + 1},
+		"no LEDs":        {LEDs: 0, Slots: 5},
+		"too many LEDs":  {LEDs: MaxLEDs + 1, Slots: 5},
+		"negative first": {LEDs: 60, First: -1, Slots: 5},
+		"first too far":  {LEDs: 60, First: MaxFirst + 1, Slots: 5},
+		"negative gap":   {LEDs: 60, Gap: -1, Slots: 5},
+		"gap too wide":   {LEDs: 60, Gap: MaxGap + 1, Slots: 5},
+		// Gap*(Slots-1) wraps to -40, so without a bound 100 LEDs seem lit.
+		"gap wraps, 5 slots": {LEDs: 60, Gap: 1<<62 - 10, Slots: 5},
+		"gap wraps, 3 slots": {LEDs: 60, Gap: math.MaxInt - 19, Slots: 3},
+		"gaps eat the LEDs":  {LEDs: 10, Gap: 2, Slots: 5},
 	} {
 		if _, err := s.Cut(); !errors.Is(err, ErrLayout) {
 			t.Errorf("%s: err %v, want ErrLayout", name, err)
@@ -103,5 +108,27 @@ func TestOverlaps(t *testing.T) {
 
 	if !Overlaps(a, c) {
 		t.Error("strips sharing LED 58 do not overlap")
+	}
+}
+
+// Every LED a plan uses lies on the printer's own strip, also at the widest
+// gap allowed.
+func TestCutStaysOnTheStrip(t *testing.T) {
+	for _, s := range []Strip{
+		{LEDs: MaxLEDs, First: MaxFirst, Gap: 0, Slots: MaxSlots},
+		{LEDs: MaxLEDs, First: 7, Gap: (MaxLEDs - MaxSlots) / (MaxSlots - 1), Slots: MaxSlots},
+		{LEDs: MaxLEDs, Gap: MaxGap - 2, Slots: 2},
+		{LEDs: 59, First: 3, Gap: 2, Slots: 5, Reverse: true},
+	} {
+		plan, err := s.Cut()
+		if err != nil {
+			t.Fatalf("%+v: %v", s, err)
+		}
+
+		for _, r := range append(append([]Range{}, plan.Slots...), plan.Gaps...) {
+			if r.Start < s.First || r.Stop > s.First+s.LEDs || r.Len() < 0 {
+				t.Errorf("%+v: range %+v leaves the strip", s, r)
+			}
+		}
 	}
 }

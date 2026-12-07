@@ -20,6 +20,9 @@ const (
 	MaxLEDs = 1000
 	// MaxFirst is the highest index the first LED of a printer may have.
 	MaxFirst = 4000
+	// MaxGap is the widest gap between two slots. It keeps the sum of the
+	// gaps far from overflowing; a gap wider than a whole strip makes no sense.
+	MaxGap = MaxLEDs
 	// MinSlots and MaxSlots bound the number of spools. An MMU3 has five.
 	MinSlots = 1
 	MaxSlots = 16
@@ -69,8 +72,8 @@ func (s Strip) Check() error {
 		return fmt.Errorf("%w: %d LEDs, allowed are 1 to %d", ErrLayout, s.LEDs, MaxLEDs)
 	case s.First < 0 || s.First > MaxFirst:
 		return fmt.Errorf("%w: first LED %d, allowed is 0 to %d", ErrLayout, s.First, MaxFirst)
-	case s.Gap < 0:
-		return fmt.Errorf("%w: a gap of %d LEDs", ErrLayout, s.Gap)
+	case s.Gap < 0 || s.Gap > MaxGap:
+		return fmt.Errorf("%w: a gap of %d LEDs, allowed is 0 to %d", ErrLayout, s.Gap, MaxGap)
 	}
 
 	if lit := s.LEDs - s.Gap*(s.Slots-1); lit < s.Slots {
