@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+Fixes from the Plugin Marketplace review of 0.2.0.
+
+### Fixed
+- `DELETE /orphans` refuses a request that names no person (403). Before, such a request could remove the strips of removed printers from `printers.json`.
+- The gap between slots is bounded to 0 … 1000 LEDs. A very large gap overflowed the sum of the gaps, passed the check and gave LED ranges outside the printer's strip.
+
 ## [0.2.0] - 2026-12-06
 
 First public release.

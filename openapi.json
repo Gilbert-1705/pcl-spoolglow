@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "spoolglow",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "The routes of the MMU Spool Lights module. Every path is relative to the mount the host assigns. The host takes view_resource on the module's instance before a GET and operate_resource before any other method. A person sees, assigns and tests only printers they may observe."
   },
   "paths": {
@@ -204,7 +204,7 @@
       "delete": {
         "operationId": "remove-orphans",
         "summary": "Remove the strips of printers removed from Prusa Connect",
-        "description": "A removed printer can be observed by nobody, so its strip could not be removed otherwise. Strips of printers that still exist stay, whether or not the person may observe them. Answers the new setup.",
+        "description": "A removed printer can be observed by nobody, so its strip could not be removed otherwise. Strips of printers that still exist stay, whether or not the person may observe them. A request the host did not authorize as a person is refused. Answers the new setup.",
         "responses": {
           "200": {
             "description": "The new setup.",
@@ -216,6 +216,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The request names no person."
           }
         }
       }

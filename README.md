@@ -4,7 +4,7 @@
 
 An extension for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), the self-hosted Prusa Connect server. It lights up the spool your MMU3 is printing from: an LED strip in front of the spools shows the slot in use in colour and the other slots in white, and turns green when a print is done. The strip is driven by a [WLED](https://kno.wled.ge/) controller (for example an ESP32). The repository is `pcl-spoolglow`.
 
-Status: **early development (0.2.0, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3**. The strip and controller are tested on a printer's spool holder; the extension itself is not yet tested on a running Prusa Connect Local.
+Status: **early (0.2.1, pre-release)**. Built against Prusa Connect Local **v0.1.0-beta.3**. Tested on a CORE One with MMU3 and one WLED controller.
 
 ## How it works
 
@@ -47,7 +47,7 @@ Once the extension is published on the Prusa Plugin Marketplace, install it in P
 make core       # fetches the Prusa Connect Local source tree into .core and builds its UI libraries
 make test
 make release    # builds release/spoolglow/ and release/spoolglow-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.0 -from release/spoolglow -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spoolglow@0.2.1 -from release/spoolglow -approve
 ```
 
 Releases are built and published by the Prusa Plugin Marketplace builder from a GitHub release tagged `v<version>` (`.github/workflows/release.yml`). Every pull request runs the same builder as a dry run (`.github/workflows/release-check.yml`), which builds and checks everything but uploads nothing. Changes are listed in [CHANGELOG.md](CHANGELOG.md).

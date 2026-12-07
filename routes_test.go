@@ -340,6 +340,23 @@ func TestOrphansCanBeRemoved(t *testing.T) {
 	}
 }
 
+func TestOrphansNeedAPerson(t *testing.T) {
+	s, _ := testService(t)
+
+	// b2 is removed, so a request that may delete orphans would drop it.
+	s.devices = knownDevices{"a1": true}
+
+	for _, person := range []string{"", "  "} {
+		if w := call(t, s, person, http.MethodDelete, "/orphans", ""); w.Code != http.StatusForbidden {
+			t.Fatalf("principal %q: status %d, body %s", person, w.Code, w.Body)
+		}
+	}
+
+	if len(s.store.Printers()) != 2 {
+		t.Fatalf("strips were removed without a person: %+v", s.store.Printers())
+	}
+}
+
 func TestOrphansKeepPrintersThatExist(t *testing.T) {
 	s, _ := testService(t)
 

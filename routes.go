@@ -6,6 +6,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/prusa3d/prusa-connect/sdk/deviceapi"
@@ -162,6 +163,15 @@ func (s *service) routes() http.Handler {
 	// so no one could remove its strip otherwise, and its LEDs would stay
 	// taken.
 	mux.HandleFunc("DELETE /orphans", func(w http.ResponseWriter, req *http.Request) {
+		// Removing changes the strips of everyone, so only a person may do
+		// it: a request the host did not authorize as anyone is refused.
+		person := routesapi.PrincipalOf(req)
+		if strings.TrimSpace(person) == "" {
+			writeError(w, http.StatusForbidden, "only a signed-in person may remove strips")
+
+			return
+		}
+
 		s.saving.Lock()
 		defer s.saving.Unlock()
 
@@ -172,7 +182,7 @@ func (s *service) routes() http.Handler {
 			}
 		}
 
-		s.save(w, req, routesapi.PrincipalOf(req), next)
+		s.save(w, req, person, next)
 	})
 
 	mux.HandleFunc("POST /test", func(w http.ResponseWriter, req *http.Request) {
