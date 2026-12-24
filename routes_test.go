@@ -238,6 +238,33 @@ func TestTestRoute(t *testing.T) {
 	}
 }
 
+// A slot the strip does not have is an input error (422), not a controller
+// failure (502), and nothing is sent for it. Values from the lab run SG-R1.
+func TestTestRouteRefusesASlotTheStripDoesNotHave(t *testing.T) {
+	s, out := testService(t)
+
+	before := out.count(endpointA)
+
+	for _, slot := range []string{
+		"0", "-1", "6", "2147483648", "4611686018427387904", "9223372036854775807", "-4611686018427387904",
+	} {
+		w := call(t, s, "ann", http.MethodPost, "/test", `{"device_id":"a1","slot":`+slot+`}`)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("slot %s: status %d, body %s, want 422", slot, w.Code, w.Body)
+		}
+	}
+
+	// Too large for an int: the body does not parse.
+	w := call(t, s, "ann", http.MethodPost, "/test", `{"device_id":"a1","slot":9223372036854775808}`)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("slot 2^63: status %d, want 400", w.Code)
+	}
+
+	if n := out.count(endpointA); n != before {
+		t.Errorf("%d bodies sent for slots the strip does not have", n-before)
+	}
+}
+
 func TestAccessFailsClosed(t *testing.T) {
 	s, _ := testService(t)
 	s.access = &fakeAccess{fail: true}

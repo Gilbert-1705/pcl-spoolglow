@@ -24,6 +24,9 @@ const testFor = 5 * time.Second
 // errNotAssigned is answered for a printer that has no strip.
 var errNotAssigned = errors.New("this printer has no LED strip assigned")
 
+// errNoSlot is answered for a slot the printer's strip does not have.
+var errNoSlot = errors.New("there is no such slot")
+
 // sender is the part of the WLED client the painter uses, so a test can
 // stand in a fake.
 type sender interface {
@@ -184,7 +187,7 @@ func (p *painter) test(ctx context.Context, deviceID string, slot int) error {
 	if slot < 1 || slot > len(st.plan.Slots) {
 		p.mu.Unlock()
 
-		return errors.New("there is no such slot")
+		return errNoSlot
 	}
 
 	st.testSlot, st.testUntil = slot, p.now().Add(testFor)

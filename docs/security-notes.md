@@ -20,7 +20,7 @@ The browser part (`ui/`) is a card on each printer's Printer tab and an overview
 | `PUT /printers/{id}` | Sets the strip of one printer; the other strips stay | 403 for a printer the person may not observe |
 | `DELETE /printers/{id}` | Removes the strip of one printer; it goes dark | 403 for a printer the person may not observe |
 | `DELETE /orphans` | Removes the strips of printers removed from Prusa Connect | any person the host lets use the module (a request without a person is refused with 403); strips of existing printers stay |
-| `POST /test` | Lights one slot of a saved strip for five seconds | 403 for a printer the person may not observe |
+| `POST /test` | Lights one slot of a saved strip for five seconds | 403 for a printer the person may not observe; 422 for a slot the strip does not have (nothing is sent) |
 
 - Every printer is checked with `core-access.check` (`observe` on the device) for the person the host names as principal (`access.go`). A missing person, a missing device ID or a failing check denies (fail closed).
 - `PUT /printers` and `PUT`/`DELETE /printers/{id}` keep the strips of printers the person may not observe exactly as they are, so nobody changes them or learns which printers they belong to.
@@ -46,6 +46,7 @@ The browser part (`ui/`) is a card on each printer's Printer tab and an overview
 - The HTTP client (`internal/wled.NewClient`) follows no redirects, ignores proxy environment variables (a controller is in the local network), uses a 3-second timeout for dialling, headers and the whole request, and reads at most 64 KiB of an answer.
 - The body is built with `encoding/json` from numbers only: LED indices, colour channels 0–255 and the brightness. No printer name, file name or other print data leaves the server.
 - The addresses are set by the operator who installs the module. The module does not take addresses from printers, events or users; the browser part can only choose among the configured controllers by number.
+- The module does not check where a host points. An operator could enter a loopback address or an address of the server itself; the module would then send its `POST /json/state` there (port 80, fixed path, numbers only, answers read only for success). Only an operator can set the address, so this gives nobody more than they already have; enter only the addresses of your WLED controllers.
 
 ## Inputs
 

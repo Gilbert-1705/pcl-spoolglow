@@ -121,6 +121,9 @@
           },
           "415": {
             "description": "The body is not sent as application/json."
+          },
+          "422": {
+            "description": "The strip has no such slot."
           }
         }
       }
