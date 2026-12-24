@@ -209,6 +209,8 @@ func (s *service) routes() http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 		case errors.Is(err, errNotAssigned):
 			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, errNoSlot):
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
 		default:
 			writeError(w, http.StatusBadGateway, err.Error())
 		}

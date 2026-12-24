@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+- `POST /test` answers 422 for a slot the strip does not have. Before, it answered 502 as if the controller had failed. Nothing was ever sent for such a slot.
+
+### Changed
+- Security notes: the module does not check where a controller host points, so an operator could enter a loopback address or one of the server itself.
+- CHANGELOG: 0.2.2 was not released on its own; 0.2.3 is the first stable release.
+
 ## [0.2.3] - 2026-12-18
 
 ### Fixed
@@ -15,7 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.2.2] - 2026-12-18
 
-The first stable release. No new features; it updates the toolchain and build tools behind 0.2.1, which Prusa approved in the beta channel.
+Not released on its own; its changes shipped with 0.2.3, the first stable release. No new features; it updates the toolchain and build tools behind 0.2.1, which Prusa approved in the beta channel.
 
 ### Security
 - Go 1.26.12 (was 1.26.11). It fixes GO-2026-7049, GO-2026-7051 and GO-2026-7052 in `net/http`, which `govulncheck` reported as reachable, and GO-2026-7037/GO-2026-7039.
