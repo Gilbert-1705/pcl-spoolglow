@@ -34,7 +34,7 @@ import (
 
 const (
 	name    = "spoolglow"
-	release = extension.Version("0.2.3")
+	release = extension.Version("0.2.4")
 )
 
 //go:embed openapi.json
