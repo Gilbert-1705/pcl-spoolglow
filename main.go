@@ -142,7 +142,7 @@ func run() error {
 
 				// Painting the strips may wait on controllers; configure
 				// answers first.
-				go func() { defer workers.Done(); p.assign(ctx, printers.Printers()); p.run(ctx) }()
+				go func() { defer workers.Done(); p.follow(ctx, printers.Printers); p.run(ctx) }()
 				go func() { defer workers.Done(); f.run(ctx) }()
 
 				log.InfoContext(ctx, "spool lights configured", "printers", len(printers.Printers()))

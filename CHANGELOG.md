@@ -4,7 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-28
+
 ### Fixed
+- After several saves in quick succession a strip could keep showing an older layout until the next save or a restart. The strips are now always painted from the newest saved state. What was saved was always right.
 - `POST /test` answers 422 for a slot the strip does not have. Before, it answered 502 as if the controller had failed. Nothing was ever sent for such a slot.
 
 ### Changed
