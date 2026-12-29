@@ -40,6 +40,10 @@ type painter struct {
 	log    *slog.Logger
 	now    func() time.Time
 
+	// order makes reading the saved printers and assigning them one step,
+	// see follow. It is taken before mu and never while mu is held.
+	order sync.Mutex
+
 	mu     sync.Mutex
 	strips map[string]*strip // by device ID
 	phase  bool              // the low half of a pulse
@@ -95,6 +99,16 @@ func newPainter(cfg config.Checked, client sender, log *slog.Logger) *painter {
 		cfg: cfg, client: client, log: log, now: time.Now,
 		strips: map[string]*strip{}, lines: map[string]*line{},
 	}
+}
+
+// follow assigns the printers saved answers. Reading and assigning are one
+// step: of two calls at the same time the later one also reads later, so an
+// older state never replaces a newer one.
+func (p *painter) follow(ctx context.Context, saved func() []store.Printer) {
+	p.order.Lock()
+	defer p.order.Unlock()
+
+	p.assign(ctx, saved())
 }
 
 // assign replaces the printers the painter paints. A printer that lost its

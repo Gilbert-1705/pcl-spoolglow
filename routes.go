@@ -268,7 +268,7 @@ func (s *service) save(w http.ResponseWriter, req *http.Request, person string, 
 
 	// The strips are painted after the answer, so a slow controller does not
 	// hold the page.
-	go func(ctx context.Context) { s.painter.assign(ctx, s.store.Printers()) }(context.WithoutCancel(req.Context()))
+	go func(ctx context.Context) { s.painter.follow(ctx, s.store.Printers) }(context.WithoutCancel(req.Context()))
 
 	writeJSON(w, http.StatusOK, s.setupFor(req.Context(), person))
 }
